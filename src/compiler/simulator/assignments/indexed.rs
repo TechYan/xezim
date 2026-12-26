@@ -3,6 +3,68 @@
 use super::*;
 
 impl Simulator {
+    /// §7.5, §7.8, §7.10. A resolved object collection uses one
+    /// element store for both member access and hierarchical references.
+    fn assign_collection_element(&mut self, an: &str, index: &Expression, val: &Value) -> bool {
+        if self.is_associative_array(an) {
+            let Some(key) = self.eval_assoc_key(an, index) else {
+                self.warn_invalid_assoc_index(an);
+                return false;
+            };
+            let fitted = self.fit_assoc_elem_val(an, val.clone());
+            let changed = self.assoc_set_scalar(an, key, fitted);
+            if changed {
+                self.touch_queue(an);
+            }
+            return changed;
+        }
+        let idx_val = self.eval_expr(index);
+        // §7.4.6: a sequence uses a numeric index even for a wide
+        // expression. Invalid indices cannot alias a low-numbered cell.
+        let Some(label) = idx_val.to_index() else {
+            if self.is_queue_store(an) {
+                self.warn_invalid_queue_write(an, None, self.get_queue_size(an));
+            }
+            return false;
+        };
+        let elem_name = Self::name_with_key(an, &label.to_string());
+        let is_fixed_array =
+            self.has_array_entry(an) && !self.has_dynamic_array(an) && !self.has_queue_var(an);
+        if !is_fixed_array && self.prepare_sequence_write(an, &idx_val).is_none() {
+            return false;
+        }
+        // §10.7: fit to the DECLARED element width when one was
+        // recorded; class-member collections often have none, in
+        // which case the value is stored as-is (unchanged).
+        let mut fitted = match self.assoc_elem_width(an) {
+            Some(w) if (w != val.width || val.is_fill) && !val.is_real => val.resize_for_assign(w),
+            // §6.12.2: a real into an INTEGRAL element rounds to the
+            // declared width (`assoc_store_ctx_width` is None for a real
+            // element, which keeps the value).
+            Some(_) if val.is_real => match self.assoc_store_ctx_width(an) {
+                Some(w) => Self::real_to_int(val.to_f64(), w),
+                None if self.name_is_shortreal(an) => Value::from_f64(val.to_f64() as f32 as f64),
+                None => val.clone(),
+            },
+            _ => match self.fit_static_class_array_elem(an, &elem_name, val) {
+                Some(v) => v,
+                None => self.fit_block_local_array_elem(an, &elem_name, val.clone()),
+            },
+        };
+        // §7.10/§10.7: a queue or dynamic-array element takes the
+        // element type (an `int unsigned` element of -1 is 2**32-1).
+        fitted = self.fit_queue_push_elem(an, fitted);
+        if !fitted.is_real && !fitted.is_signed && self.signed_class_coll(an) {
+            fitted = self.fit_signed_class_coll_elem(an, fitted);
+        }
+        let changed = self.sig_get(&elem_name) != Some(&fitted);
+        self.sig_insert(elem_name, fitted);
+        if changed {
+            self.touch_queue(an);
+        }
+        changed
+    }
+
     /// Outlined from `assign_value_inner` (see `exec_stmt_blocking_assign`): keeps
     /// the dispatcher's stack frame small.
     #[inline(never)]
@@ -23,16 +85,7 @@ impl Simulator {
         {
             // §7.8.6, §8.10: a selected collection member owns its key
             // table. Resolve the object before a shadowed module variable.
-            let Some(key) = self.eval_assoc_key(&member, index) else {
-                self.warn_invalid_assoc_index(&member);
-                return false;
-            };
-            let fitted = self.fit_assoc_elem_val(&member, val.clone());
-            let changed = self.assoc_set_scalar(&member, key, fitted);
-            if changed {
-                self.touch_queue(&member);
-            }
-            return changed;
+            return self.assign_collection_element(&member, index, val);
         }
         // An unpacked struct element keeps its members in separate cells.
         if matches!(expr.kind, ExprKind::MemberAccess(_))
@@ -104,8 +157,14 @@ impl Simulator {
         // in the heap/shared static cell, rather than a synthesized signal.
         if let ExprKind::Ident(hier) = &expr.kind
             && let Some(h) = self.hier_parent_handle(hier)
+            && let Some(prop) = hier.path.last().map(|seg| &seg.name.name)
         {
-            let prop = &hier.path.last().unwrap().name.name;
+            // §7.5, §7.10, §25.9: keep the resolved owner of an unpacked
+            // collection. Looking the path up again by its first segment
+            // can find a same-named virtual interface in the caller.
+            if let Some(name) = self.handle_collection_name(h, prop) {
+                return self.assign_collection_element(&name, index, val);
+            }
             let cur = self
                 .static_read_via_handle(h, None, None, prop)
                 .or_else(|| self.read_member_value(h, prop));
@@ -915,66 +974,7 @@ impl Simulator {
                 && me.assoc_missing_elem_value(&n).is_some()
         };
         if let Some(an) = self.expr_assoc_name(expr).filter(|_| !elem_bit(self)) {
-            if self.is_associative_array(&an) {
-                let Some(key) = self.eval_assoc_key(&an, index) else {
-                    self.warn_invalid_assoc_index(&an);
-                    return false;
-                };
-                let fitted = self.fit_assoc_elem_val(&an, val.clone());
-                let changed = self.assoc_set_scalar(&an, key, fitted);
-                if changed {
-                    self.touch_queue(&an);
-                }
-                return changed;
-            }
-            let idx_val = self.eval_expr(index);
-            // §7.4.6: a sequence uses a numeric index even for a wide
-            // expression. Invalid indices cannot alias a low-numbered cell.
-            let Some(label) = idx_val.to_index() else {
-                if self.is_queue_store(&an) {
-                    self.warn_invalid_queue_write(&an, None, self.get_queue_size(&an));
-                }
-                return false;
-            };
-            let elem_name = Self::name_with_key(&an, &label.to_string());
-            let is_fixed_array = self.has_array_entry(&an)
-                && !self.has_dynamic_array(&an)
-                && !self.has_queue_var(&an);
-            if !is_fixed_array && self.prepare_sequence_write(&an, &idx_val).is_none() {
-                return false;
-            }
-            // §10.7: fit to the DECLARED element width when one was
-            // recorded; class-member collections often have none, in
-            // which case the value is stored as-is (unchanged).
-            let mut fitted = match self.assoc_elem_width(&an) {
-                Some(w) if (w != val.width || val.is_fill) && !val.is_real => val.resize_for_assign(w),
-                // §6.12.2: a real into an INTEGRAL element rounds to the
-                // declared width (`assoc_store_ctx_width` is None for a real
-                // element, which keeps the value).
-                Some(_) if val.is_real => match self.assoc_store_ctx_width(&an) {
-                    Some(w) => Self::real_to_int(val.to_f64(), w),
-                    None if self.name_is_shortreal(&an) => {
-                        Value::from_f64(val.to_f64() as f32 as f64)
-                    }
-                    None => val.clone(),
-                },
-                _ => match self.fit_static_class_array_elem(&an, &elem_name, val) {
-                    Some(v) => v,
-                    None => self.fit_block_local_array_elem(&an, &elem_name, val.clone()),
-                },
-            };
-            // §7.10/§10.7: a queue or dynamic-array element takes the
-            // element type (an `int unsigned` element of -1 is 2**32-1).
-            fitted = self.fit_queue_push_elem(&an, fitted);
-            if !fitted.is_real && !fitted.is_signed && self.signed_class_coll(&an) {
-                fitted = self.fit_signed_class_coll_elem(&an, fitted);
-            }
-            let changed = self.sig_get(&elem_name) != Some(&fitted);
-            self.sig_insert(elem_name, fitted);
-            if changed {
-                self.touch_queue(&an);
-            }
-            return changed;
+            return self.assign_collection_element(&an, index, val);
         }
         // N-dimensional (N >= 3) unpacked array element assignment
         {
