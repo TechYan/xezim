@@ -124,3 +124,44 @@ endmodule
         ]
     );
 }
+
+/// §7.2.2, §7.10.2, §8.4: a queue inside a structure property
+/// stores its unpacked element member by member on the owning object.
+#[test]
+fn structure_property_queue_keeps_unpacked_elements() {
+    let src = r#"
+module top;
+  typedef struct packed { logic [7:0] value; bit [3:0] channel; } color_t;
+  typedef struct { int x; color_t shade; } dot_t;
+  typedef dot_t trail_t[$];
+  typedef struct { int scale; trail_t dots; } drawing_t;
+  class pen;
+    drawing_t drawing;
+    function void add_point(int x);
+      dot_t dot;
+      dot.x = x;
+      dot.shade = 12'h39b;
+      drawing.dots.push_back(dot);
+      dot.shade = 12'h000;
+    endfunction
+  endclass
+  initial begin
+    pen p;
+    dot_t saved;
+    p = new;
+    p.add_point(17);
+    saved = p.drawing.dots[0];
+    $display("T|dots %0d %0d %h",p.drawing.dots.size(),p.drawing.dots[0].x,p.drawing.dots[0].shade.value);
+    $display("T|saved %0d %h",saved.x,saved.shade);
+  end
+endmodule
+
+"#;
+    let result = xezim::simulate(src, 100).unwrap();
+    let lines: Vec<_> = result
+        .output
+        .iter()
+        .map(|line| line.message.trim())
+        .collect();
+    assert_eq!(lines, ["T|dots 1 17 39", "T|saved 17 39b"]);
+}
