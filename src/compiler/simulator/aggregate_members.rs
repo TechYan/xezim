@@ -1608,21 +1608,60 @@ impl Simulator {
         }
     }
 
+    /// §7.2.1, §7.10, §8.4, §11.5.1: for `page.layer.points[i]` the
+    /// structure owns the queue, not the object. Its declaration supplies
+    /// the element layout even when the storage key is a runtime path.
+    fn packed_member_element_layout(
+        &self,
+        base: &Expression,
+        rank: usize,
+    ) -> Option<crate::ast::types::StructUnionType> {
+        let ExprKind::MemberAccess(field) = &base.kind else {
+            return None;
+        };
+        let property;
+        let owner = if let Some((dt, 0)) = self.expr_declared_dt_ref(&field.expr) {
+            dt
+        } else {
+            property = self.lvalue_static_type(&field.expr)?;
+            &property
+        };
+        let DataType::Struct(su) = self.resolve_dt_ref(owner) else {
+            return None;
+        };
+        let (dt, dims) = Self::struct_member_decl_ref(su, &field.member.name)?;
+        if self.member_dims(dt, dims).len() != rank {
+            return None;
+        }
+        match self.resolve_dt_ref(dt) {
+            DataType::Struct(elem) if elem.packed && !Self::spreads_member_wise(elem) => {
+                Some(elem.clone())
+            }
+            _ => None,
+        }
+    }
+
     /// The PACKED-struct element type of an array-typed expression —
     /// `o.arr[0]`, `cfg[x][y]`, `this.m[i]` — by stripping the index
     /// selects and resolving the container's declared element typedef.
     /// Handles a bare class-member name (via `this`) and a
-    /// `<object>.<member>` receiver. `None` when the container is not a
-    /// class array property or its elements are not a packed struct.
+    /// `<object>.<member>` receiver, including a collection in a structure.
     pub(super) fn packed_struct_elem_type(
         &self,
         e: &Expression,
     ) -> Option<crate::ast::types::StructUnionType> {
         let mut base = e;
+        let mut rank = 0;
         while let ExprKind::Index { expr: b, .. } = &base.kind {
+            rank += 1;
             base = b;
         }
         if let Some(su) = self.indexed_field_layout(base) {
+            return Some(su);
+        }
+        if rank > 0
+            && let Some(su) = self.packed_member_element_layout(base, rank)
+        {
             return Some(su);
         }
         // The container: a bare class member (`arr[0]` inside a method),

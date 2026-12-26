@@ -46,6 +46,9 @@ and unpacked array bounds. Regenerate cached designs and checkpoints.
 - Assigning a structure returned by a function to an array element replaces
   its collection members, including empty ones. A local structure or formal
   hides a same-named array in its caller (§6.21, §7.2.2, §13.5.1, §23.9).
+- Packed fields of collection elements inside a structure property use the
+  declared layout of the element, including fields wider than 64 bits
+  (§7.2.1, §7.10, §8.4, §11.5.1).
 - A hard `dist` constraint can replace soft default weights even when both
   distributions cover exactly the same values. Disabling the hard constraint
   restores the default (§18.5.4, §18.5.14).
