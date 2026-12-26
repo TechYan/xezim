@@ -464,3 +464,5 @@ mod force_static_input;
 mod implicit_edge_driver;
 
 mod scalar_after_vector;
+
+mod implicit_scalar_actual;
