@@ -8,6 +8,12 @@ in [docs/user-guide.md](docs/user-guide.md); building and contributing are in
 
 ### Unreleased
 
+For this branch, check out the matching `compat/sv-uvm-20261226` branch of
+`xezim-core` alongside this repository, then run
+`./scripts/use-local-core.sh ../xezim-core` before building. The frontend
+changes cover multi-event clocking blocks, instance-specific type parameters
+and unpacked array bounds. Regenerate cached designs and checkpoints.
+
 - Coverage controls and queries select a module, instance or hierarchy by
   coverage type. Native JSON databases carry counts for `$coverage_merge`
   and covergroup samples for `$load_coverage_db` (§19.9, §40.3.2). UCIS XML
@@ -53,6 +59,17 @@ in [docs/user-guide.md](docs/user-guide.md); building and contributing are in
   their declared width to an unbased literal (§7.2.1, §11.5.1, §11.6.1).
 - A size query on a fixed multidimensional array uses the remaining
   dimensions without evaluating its indices (§7.4, §20.6.2).
+- Passing a function result to a method preserves the collection fields
+  of an unpacked structure. Outputs copy associative fields back to the
+  caller, including empty arrays and string keys. Reading a queue via an
+  indexed object handle copies the elements by value (§7.2.2, §7.8, §7.10,
+  §13.5.1, §13.5.2).
+- Packed fields in a dynamic array of structures have their specialized
+  widths on the first write to each element (§7.2.1, §8.25).
+- Whole fixed rows of an associative array property copy in declaration
+  order. Reading an absent key supplies the element type's default and
+  leaves the array size unchanged. Index expressions run once (§7.6,
+  §7.8.6, §11.3.2).
 - Class array writes ignore invalid indices and preserve dynamic array
   lengths. Unpacked structures support computed indices and wide associative
   keys (§7.4.5, §7.4.6, §7.8.4).
