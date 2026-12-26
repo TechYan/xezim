@@ -6697,11 +6697,18 @@ impl Simulator {
             self.set_queue_size(elem, n);
             return;
         }
-        // §7.10: pushing a QUEUE/dynamic-array VALUE (queue-of-queue) copies
-        // the source's elements into the new row's compound storage —
-        // evaluating the row to one scalar dropped the contents entirely
-        // (`qq.push_back(tmp)` left qq[0] empty).
-        if let Some(src) = self.flat_member_name(arg) {
+        // §7.10.2, §13.5.1: a queue/dynamic-array actual supplies a row
+        // by value. Resolve an object's array on its owning handle before
+        // trying a flat name, just as for a collection formal. Do this only
+        // for row destinations so a scalar receiver is evaluated once.
+        let source = if self.is_queue_or_dyn_row(elem)
+            && matches!(Self::unparen(arg).kind, ExprKind::Ident(_) | ExprKind::MemberAccess(_))
+        {
+            self.queue_actual_storage(arg)
+        } else {
+            None
+        };
+        if let Some(src) = source.or_else(|| self.flat_member_name(arg)) {
             if self.has_dynamic_array(&src)
                 || self.sig_contains_key(&format!("{}.size", src))
             {
