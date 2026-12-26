@@ -1406,6 +1406,22 @@ impl Simulator {
         depth: u32,
         out: &mut Vec<(String, Expression, u32, bool)>,
     ) {
+        self.collect_struct_leaves(key_prefix, base, su, depth, out, false);
+    }
+
+    // §7.2.1, §13.5.1: a packed member is a single storage cell in
+    // an unpacked formal. Its fields alias that cell, just as for a
+    // local declaration. Only a binding introduces layout metadata:
+    // ordinary leaf enumeration also uses synthetic or caller names.
+    fn collect_struct_leaves(
+        &mut self,
+        key_prefix: &str,
+        base: &Expression,
+        su: &crate::ast::types::StructUnionType,
+        depth: u32,
+        out: &mut Vec<(String, Expression, u32, bool)>,
+        formal: bool,
+    ) {
         if depth > 8 {
             return;
         }
@@ -1468,26 +1484,38 @@ impl Simulator {
                                 );
                             }
                             match &nested {
-                                Some(inner) => self.unpacked_struct_leaves(
+                                Some(inner) => self.collect_struct_leaves(
                                     &ekey,
                                     &eexpr,
                                     &inner.clone(),
                                     depth + 1,
                                     out,
+                                    formal,
                                 ),
-                                None => out.push((ekey, eexpr, mw, is_real)),
+                                None => {
+                                    if formal {
+                                        self.register_packed_leaf_layout(&ekey, &m.data_type);
+                                    }
+                                    out.push((ekey, eexpr, mw, is_real));
+                                }
                             }
                         }
                     }
                     None => match &nested {
-                        Some(inner) => self.unpacked_struct_leaves(
+                        Some(inner) => self.collect_struct_leaves(
                             &mkey,
                             &mexpr,
                             &inner.clone(),
                             depth + 1,
                             out,
+                            formal,
                         ),
-                        None => out.push((mkey, mexpr, mw, is_real)),
+                        None => {
+                            if formal {
+                                self.register_packed_leaf_layout(&mkey, &m.data_type);
+                            }
+                            out.push((mkey, mexpr, mw, is_real));
+                        }
                     },
                 }
             }
@@ -1927,7 +1955,7 @@ impl Simulator {
         // storage of its own — only the leaves beneath it do. Binding only the
         // top level left `p.inner.x` and `p.arr[i]` unbound in the callee.
         let mut leaves = Vec::new();
-        self.unpacked_struct_leaves(port_name, arg, &su, 0, &mut leaves);
+        self.collect_struct_leaves(port_name, arg, &su, 0, &mut leaves, true);
         self.any_struct_formal_markers = true;
         self.note_struct_root(port_name);
         locals.insert(format!("{}.", port_name), Value::zero(1));
@@ -2499,7 +2527,7 @@ impl Simulator {
         });
         if nested_leaves {
             let mut leaves = Vec::new();
-            self.unpacked_struct_leaves(port_name, arg, &su, 0, &mut leaves);
+            self.collect_struct_leaves(port_name, arg, &su, 0, &mut leaves, true);
             // The `<port>.` marker routes indexed / nested member references
             // to the frame (see `frame_leaf_key_of`).
             self.any_struct_formal_markers = true;
@@ -2603,6 +2631,7 @@ impl Simulator {
                     self.eval_expr(&member_expr)
                 };
                 member_pos += 1;
+                self.register_packed_leaf_layout(&local_key, &m.data_type);
                 locals.insert(local_key.clone(), v);
                 // Write-back lvalue: for a plain-identifier actual emit the
                 // hierarchical `Ident([s, a])` form (how source `s.a` parses)
