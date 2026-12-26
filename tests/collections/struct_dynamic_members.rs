@@ -235,3 +235,92 @@ fn formals_handed_on_and_recursive() {
     ];
     assert_eq!(t_lines(include_str!("struct_dyn_formals.sv")), expected);
 }
+
+/// §7.2.2, §7.4.5, §13.4.1. Indexed assignment stores every member of the function result.
+#[test]
+fn returned_struct_in_automatic_array() {
+    let src = r#"
+module top;
+  typedef struct packed { bit [4:0] stage; bit [12:0] code; } label_t;
+  typedef struct { label_t label; longint data[$]; bit active; } slice_t;
+  function automatic slice_t create_slice(int n);
+    slice_t v;
+    v.label.stage=15;
+    v.label.code=n;
+    v.active=1;
+    v.data.push_back(n+1);
+    $display("T|create %h %b %0d %0d",v.label,v.active,v.data.size(),v.data[0]);
+    return v;
+  endfunction
+  function automatic bit consume(input int n, slice_t s);
+    $display("T|consume %0d %h %b %0d %0d",n,s.label,s.active,s.data.size(),s.data[0]);
+    return s.active;
+  endfunction
+  task automatic pulse(int a);
+    slice_t storage[2];
+    bit state[2];
+    for (int j=0;j<2;j++) begin
+      storage[j]=create_slice(a+j);
+      $display("T|stored %h %b %0d %0d",storage[j].label,storage[j].active,storage[j].data.size(),storage[j].data[0]);
+      state[j]=consume(j,storage[j]);
+    end
+    $display("T|summary %b%b %h %h",state[0],state[1],storage[0].label,storage[1].label);
+  endtask
+  initial pulse(123);
+endmodule
+"#;
+    let expected = [
+        "T|create 1e07b 1 1 124",
+        "T|stored 1e07b 1 1 124",
+        "T|consume 0 1e07b 1 1 124",
+        "T|create 1e07c 1 1 125",
+        "T|stored 1e07c 1 1 125",
+        "T|consume 1 1e07c 1 1 125",
+        "T|summary 11 1e07b 1e07c",
+    ];
+    assert_eq!(t_lines(src), expected);
+}
+
+/// §6.21, §13.5.1, §23.9. The callee owns its scalar structure even when
+/// the caller has a same-named array. Empty results replace prior collections.
+#[test]
+fn local_and_formal_struct_hide_caller_array() {
+    let src = r#"
+module top;
+  typedef struct packed { bit [3:0] pos; bit [11:0] code; } glyph_t;
+  typedef struct { int index; glyph_t glyph; int values[$]; } entry_t;
+  function automatic entry_t make(int i);
+    entry_t item;
+    item.glyph.pos=4;
+    item.glyph.code=12'(i);
+    item.index=i;
+    if (i) item.values.push_back(i+10);
+    $display("T|new %0d %h %0d",item.index,item.glyph,item.values.size());
+    return item;
+  endfunction
+  function automatic void visit(input entry_t item);
+    $display("T|seen %0d %h %0d %0d",item.index,item.glyph,item.values.size(),item.values[0]);
+    item.values.delete();
+  endfunction
+  task automatic run();
+    entry_t item[2];
+    for (int j=0;j<2;j++) begin
+      item[j]=make(j+5);
+      visit(item[j]);
+    end
+    item[0]=make(0);
+    $display("T|after %h %0d %h %0d",item[0].glyph,item[0].values.size(),item[1].glyph,item[1].values[0]);
+  endtask
+  initial run();
+endmodule
+"#;
+    let expected = [
+        "T|new 5 4005 1",
+        "T|seen 5 4005 1 15",
+        "T|new 6 4006 1",
+        "T|seen 6 4006 1 16",
+        "T|new 0 4000 0",
+        "T|after 4000 0 4006 16",
+    ];
+    assert_eq!(t_lines(src), expected);
+}
