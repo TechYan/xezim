@@ -5108,10 +5108,11 @@ impl Simulator {
                 // (`q[0][3]`, `arr[i][0]`) has an Index base, so it missed the
                 // name-keyed check and fell through to a 1-bit select, reading
                 // empty even though `len()` reported the right length.
-                if matches!(
-                    expr.kind,
-                    ExprKind::Index { .. } | ExprKind::MemberAccess(_)
-                ) {
+                // A member such as rows[k].flags was already checked by
+                // declaration above. Its leaf can share a name with an
+                // unrelated string. Only a collection element needs the
+                // name-based fallback here (§7.2, §11.5.1).
+                if matches!(expr.kind, ExprKind::Index { .. }) {
                     if let Some(fname) = self.flat_member_name(expr) {
                         if self.is_string_collection(&fname) {
                             let base = self.eval_expr(expr);
