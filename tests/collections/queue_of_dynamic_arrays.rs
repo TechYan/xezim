@@ -58,3 +58,69 @@ endmodule
         ]
     );
 }
+
+/// §7.2.2, §7.10.2, §13.4.1. A call used directly by an insertion
+/// method contributes the returned structure's collections exactly once.
+/// Moving an older element must keep its independent member storage.
+#[test]
+fn returned_struct_members_survive_queue_methods() {
+    let src = r#"
+module top;
+  typedef struct { int key; int digits[$]; byte unsigned points[]; int table_by_id[int]; } page_t;
+  typedef page_t book_t[$];
+  book_t book;
+  int count;
+  function automatic page_t make(int n);
+    page_t r;
+    count++;
+    r.key=n;
+    if (n!=0) begin
+      r.digits.push_back(n+1);
+      r.points=new[1];
+      r.points[0]=n+2;
+      r.table_by_id[13]=n+3;
+    end
+    return r;
+  endfunction
+  task automatic inspect;
+    $display("T|size %0d %0d", book.size(),count);
+    foreach (book[j]) begin
+      $display("T|row %0d %0d %0d %0d %0d",j,book[j].key,book[j].digits.size(),book[j].points.size(),book[j].table_by_id.num());
+      if (book[j].key)
+        $display("T|body %0d %0d %0d",book[j].digits[0],book[j].points[0],book[j].table_by_id[13]);
+    end
+  endtask
+  initial begin
+    book.push_back(make(10));
+    book.push_front(make(20));
+    book.insert(1,make(30));
+    book.push_back(make(0));
+    inspect();
+    book.delete();
+    book.push_back(make(0));
+    inspect();
+  end
+endmodule
+"#;
+    let result = xezim::simulate(src, 100).unwrap();
+    let lines: Vec<_> = result
+        .output
+        .iter()
+        .map(|line| line.message.trim())
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "T|size 4 4",
+            "T|row 0 20 1 1 1",
+            "T|body 21 22 23",
+            "T|row 1 30 1 1 1",
+            "T|body 31 32 33",
+            "T|row 2 10 1 1 1",
+            "T|body 11 12 13",
+            "T|row 3 0 0 0 0",
+            "T|size 1 5",
+            "T|row 0 0 0 0 0",
+        ]
+    );
+}
