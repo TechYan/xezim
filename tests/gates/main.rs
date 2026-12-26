@@ -100,3 +100,5 @@ mod path_delay_bit_drivers;
 mod path_and_distributed_delays;
 
 mod packed_member_drivers;
+
+mod sized_member_choice;
