@@ -290,3 +290,5 @@ mod return_dynamic_rows;
 mod empty_struct_queue;
 
 mod automatic_queue_metadata;
+
+mod indexed_packed_leaf;
