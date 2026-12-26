@@ -1519,9 +1519,7 @@ impl Simulator {
                                 let idx: Vec<i64> = (0..len).collect();
                                 self.snapshot_ret_structs(&n, &idx, &su);
                             } else {
-                                const RET_SNAP: &str = "__xz_ret_coll__";
-                                self.copy_whole_queue(RET_SNAP, &n);
-                                self.pending_ret_collection = Some(RET_SNAP.to_string());
+                                self.snapshot_ret_sequence(&n, None);
                             }
                         } else if self
                             .fn_ret_collection_stack

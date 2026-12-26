@@ -1274,6 +1274,8 @@ impl Simulator {
                         }
                     }
                 }
+            } else if src == "__xz_ret_rows__" {
+                self.copy_dyn_tree(&dst, &src);
             } else if let Some(leaves) = self.ret_fixed_leaf_names(&dst)
                 && self.get_queue_size(&src) == leaves.len() as u64
             {

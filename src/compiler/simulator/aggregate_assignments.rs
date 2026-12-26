@@ -5681,6 +5681,29 @@ impl Simulator {
         self.set_queue_size(dst, n);
     }
 
+    /// §7.6, §13.4: snapshot every dynamic row while its return frame is
+    /// live. Keep the row metadata separate from flat sequence returns so
+    /// a later scalar element cannot be mistaken for a previous call's row.
+    pub(super) fn snapshot_ret_sequence(&mut self, src: &str, bound: Option<u32>) {
+        let nested = self.coll_shape_at(src).is_some_and(|(shape, depth)| {
+            matches!(shape.dims.get(depth + 1), Some(Dim::Dyn | Dim::Queue))
+        }) || self.has_dynamic_array(&format!("{src}[0]"));
+        let snapshot = if nested {
+            let name = "__xz_ret_rows__";
+            self.copy_dyn_tree(name, src);
+            name
+        } else {
+            let name = "__xz_ret_coll__";
+            self.copy_whole_queue(name, src);
+            name
+        };
+        // §7.10.5: truncate a bounded queue at the value boundary.
+        if let Some(max) = bound {
+            self.set_queue_size(snapshot, self.get_queue_size(snapshot).min(u64::from(max)));
+        }
+        self.pending_ret_collection = Some(snapshot.to_string());
+    }
+
     /// Populate a per-instance queue / dynamic-array member from an inline
     /// class-property initializer (`int q[$] = '{1,2,3}`). The initializer is
     /// an ordered `AssignmentPattern`; each item is evaluated in the
