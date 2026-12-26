@@ -41,6 +41,18 @@ in [docs/user-guide.md](docs/user-guide.md); building and contributing are in
   input after the task returns (§7.2.1, §10.6, §12.8).
 - Driven implicit nets used as clocks no longer produce an undriven-net
   warning (§6.10).
+- A class specialization selected through a typedef determines property
+  widths at construction. Hierarchical handle assignments also use the
+  destination's declared specialization (§6.18, §8.8, §8.25).
+- A structure read from an associative array retains its nested queues
+  when copied to a local or an output argument. A function loop writing
+  a module associative array uses the full array key (§7.8, §7.10, §13.5.2).
+- Packed members below indexed structures retain their declared layout.
+  A selected bit of a vector keeps its type even if a string elsewhere
+  has the same name. Part selects in conditional operands contribute
+  their declared width to an unbased literal (§7.2.1, §11.5.1, §11.6.1).
+- A size query on a fixed multidimensional array uses the remaining
+  dimensions without evaluating its indices (§7.4, §20.6.2).
 - Class array writes ignore invalid indices and preserve dynamic array
   lengths. Unpacked structures support computed indices and wide associative
   keys (§7.4.5, §7.4.6, §7.8.4).
