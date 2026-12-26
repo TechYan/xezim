@@ -68,3 +68,58 @@ endmodule
         ]
     );
 }
+
+/// §7.2.1, §7.10, §8.4, §11.5.1. A queue inside a structure property
+/// keeps the packed layout of its elements. Read its index only once.
+#[test]
+fn packed_fields_in_a_structure_property_queue() {
+    let src = r#"
+module top;
+  typedef struct packed { logic [73:0] ink; logic [8:0] opacity; } pixel_t;
+  typedef struct { int id; pixel_t points[$]; } patch_t;
+  class sheet;
+    patch_t layer;
+  endclass
+  int visits;
+  function automatic int first();
+    visits++;
+    return 0;
+  endfunction
+  function automatic void inspect(input patch_t layer);
+    foreach (layer.points[i]) begin
+      logic [8:0] brightness=layer.points[i].opacity;
+      $display("T|input %h %h %h",brightness,layer.points[i].opacity,layer.points[i].ink[73:66]);
+    end
+  endfunction
+  task automatic draw();
+    patch_t layer;
+    sheet page=new;
+    pixel_t sample='0;
+    sample.ink[73:66]=8'hb6;
+    sample.opacity=9'h1cf;
+    layer.points.push_back(sample);
+    $display("T|local %h %h",layer.points[first()].opacity,layer.points[0].ink[73:66]);
+    $display("T|visits %0d",visits);
+    inspect(layer);
+    page.layer=layer;
+    $display("T|page %h %h",page.layer.points[0].opacity,page.layer.points[0].ink[73:66]);
+  endtask
+  initial draw();
+endmodule
+"#;
+    let result = xezim::simulate(src, 100).unwrap();
+    let lines: Vec<_> = result
+        .output
+        .iter()
+        .map(|line| line.message.trim())
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "T|local 1cf b6",
+            "T|visits 1",
+            "T|input 1cf 1cf b6",
+            "T|page 1cf b6",
+        ]
+    );
+}
