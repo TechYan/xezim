@@ -29,6 +29,20 @@ and unpacked array bounds. Regenerate cached designs and checkpoints.
   A second clocking event after a Reactive write refreshes `input #0` while
   preserving the `#1step` sample. A new wait no longer repeats the same
   event (§14.4, §14.13).
+- Concurrent assertions see clocks driven by tasks that resume after a
+  nonblocking assignment in the same slot. They evaluate with that slot's
+  Preponed sample (§4.4.2, §16.5.1).
+- Indexed writes through a virtual interface reach the dynamic array or
+  queue of an object stored in the interface. Packed properties of the
+  same object still support bit selection (§7.5, §7.10, §11.5.1, §25.9).
+- A conditional high-impedance literal releases every bit of a packed
+  member slice after one or more indices, including on a wire with
+  multiple drivers (§6.6.1, §11.5.1, §11.8.2).
+- Functions that take an unpacked array through a typedef keep receiving
+  all its elements after repeated calls (§6.18, §13.5.1).
+- A hard `dist` constraint can replace soft default weights even when both
+  distributions cover exactly the same values. Disabling the hard constraint
+  restores the default (§18.5.4, §18.5.14).
 - An explicit `input` starts a new scalar formal after a vector. Class
   methods declared with a packed range alone retain the result width and
   signedness (§13.4.1, §13.5.2).
@@ -61,15 +75,17 @@ and unpacked array bounds. Regenerate cached designs and checkpoints.
   dimensions without evaluating its indices (§7.4, §20.6.2).
 - Passing a function result to a method preserves the collection fields
   of an unpacked structure. Outputs copy associative fields back to the
-  caller, including empty arrays and string keys. Reading a queue via an
+  caller, including empty arrays and string keys. Object properties retain
+  the key width and signedness for `foreach`. Reading a queue via an
   indexed object handle copies the elements by value (§7.2.2, §7.8, §7.10,
   §13.5.1, §13.5.2).
 - Packed fields in a dynamic array of structures have their specialized
   widths on the first write to each element (§7.2.1, §8.25).
 - Whole fixed rows of an associative array property copy in declaration
   order. Reading an absent key supplies the element type's default and
-  leaves the array size unchanged. Index expressions run once (§7.6,
-  §7.8.6, §11.3.2).
+  leaves the array size unchanged. Array-valued calls can fill a row,
+  and passing a sparse row evaluates the key once (§7.6, §7.8.6, §11.3.2,
+  §13.5.1).
 - Class array writes ignore invalid indices and preserve dynamic array
   lengths. Unpacked structures support computed indices and wide associative
   keys (§7.4.5, §7.4.6, §7.8.4).
