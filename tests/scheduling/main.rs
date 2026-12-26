@@ -479,3 +479,5 @@ mod delayed_two_state;
 mod edge_wake_beside_wait;
 
 mod return_from_nested_loop;
+
+mod clocking_late_nba;
