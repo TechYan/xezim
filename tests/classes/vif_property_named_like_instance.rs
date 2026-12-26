@@ -187,3 +187,64 @@ fn vif_nested_return_through_colliding_property() {
         "{output}"
     );
 }
+
+/// §7.5, §8.4, §25.9: the array belongs to an object in the interface.
+/// The interface handle itself can be named like the instance or differently.
+#[test]
+fn indexed_writes_to_an_iface_resident_collection() {
+    let src = r#"
+interface holder;
+  class rack;
+    logic [15:0] samples[];
+    logic [15:0] taken[$];
+  endclass
+  rack stock=new;
+endinterface
+class writer;
+  virtual holder hub;
+  task run();
+    hub.stock.samples=new[2];
+    hub.stock.samples[0]=16'h7091;
+    hub.stock.samples[1]=16'h4386;
+    $display("T|provision %0d %h %h",hub.stock.samples.size(),hub.stock.samples[0],hub.stock.samples[1]);
+  endtask
+endclass
+module client(holder hub);
+  function automatic logic read_one(int addr, int column);
+    return hub.stock.samples[addr % hub.stock.samples.size()][column];
+  endfunction
+  initial begin
+    #2;
+    $display("T|lookup %0d %h %h %b %b",hub.stock.samples.size(),hub.stock.samples[0],hub.stock.samples[1],read_one(2,0),read_one(3,0));
+    hub.stock.taken.push_back(hub.stock.samples[0]);
+    $display("T|copy %0d %h",hub.stock.taken.size(),hub.stock.taken[0]);
+  end
+endmodule
+module top;
+  holder IF_NAME();
+  client sink(IF_NAME);
+  initial begin
+    writer w=new;
+    w.hub=IF_NAME;
+    w.run();
+    #3;
+    $display("T|remote %0d %h %h",IF_NAME.stock.samples.size(),IF_NAME.stock.samples[0],IF_NAME.stock.samples[1]);
+    $finish;
+  end
+endmodule
+"#;
+    for instance in ["hub", "other"] {
+        let result = simulate(&src.replace("IF_NAME", instance), 100).unwrap();
+        let lines: Vec<_> = result.output.iter().map(|line| line.message.trim()).collect();
+        assert_eq!(
+            lines,
+            [
+                "T|provision 2 7091 4386",
+                "T|lookup 2 7091 4386 1 0",
+                "T|copy 1 7091",
+                "T|remote 2 7091 4386",
+            ],
+            "{instance}"
+        );
+    }
+}
