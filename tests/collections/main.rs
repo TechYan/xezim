@@ -302,3 +302,5 @@ mod indexed_member_bit_select;
 mod fixed_subarray_bits;
 
 mod record_output_members;
+
+mod fixed_subarray_static;
