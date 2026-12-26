@@ -294,3 +294,5 @@ mod automatic_queue_metadata;
 mod indexed_packed_leaf;
 
 mod nested_record_queue;
+
+mod module_assoc_loop;
