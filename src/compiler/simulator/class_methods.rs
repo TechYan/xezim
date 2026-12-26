@@ -4242,13 +4242,14 @@ impl Simulator {
                     // Only PLAINLY integral declared types are stamped — a
                     // TypeReference may name a class (the return is a heap
                     // HANDLE whose "width" is meaningless and whose value
-                    // must pass through untouched), and Implicit means no
-                    // declared type at all. The first version of this stamp
-                    // resized those and broke handle-returning methods.
+                    // must pass through untouched). A range alone, as in
+                    // `function signed [3:0] f()`, declares an integral
+                    // result even when the vector keyword is omitted.
                     let plainly_integral = matches!(
                         f.return_type,
                         DataType::IntegerVector { .. } | DataType::IntegerAtom { .. }
-                    );
+                    ) || matches!(&f.return_type, DataType::Implicit { dimensions, .. }
+                        if !dimensions.is_empty());
                     if plainly_integral && !ret.is_real && !ret_is_string && dyn_ret_type.is_none()
                     {
                         let w = match plan.ret.as_ref() {
