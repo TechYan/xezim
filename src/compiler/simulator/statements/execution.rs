@@ -311,6 +311,14 @@ impl Simulator {
                 if name == super::COV_HIT_TASK || name == super::COV_FSM_TASK)))
     }
 
+    /// §12.8: only a plain break stops at this loop. A return or a disable
+    /// must unwind the enclosing loops too, before another condition or step.
+    fn consume_loop_break(&mut self) {
+        if !self.return_flag && self.disable_target.is_none() {
+            self.break_flag = false;
+        }
+    }
+
     pub fn exec_statement(&mut self, stmt: &Statement) {
         if self.finished
             || self.time > self.max_time
@@ -707,11 +715,7 @@ impl Simulator {
                     self.continue_flag = false;
                     self.exec_statement(body);
                     if self.break_flag {
-                        // Keep the flag set while a `disable` unwinds to an
-                        // enclosing named block.
-                        if self.disable_target.is_none() {
-                            self.break_flag = false;
-                        }
+                        self.consume_loop_break();
                         break;
                     }
                     self.continue_flag = false;
@@ -809,11 +813,7 @@ impl Simulator {
                     self.continue_flag = false;
                     self.exec_statement(body);
                     if self.break_flag {
-                        // Keep the flag set while a `disable` unwinds to an
-                        // enclosing named block.
-                        if self.disable_target.is_none() {
-                            self.break_flag = false;
-                        }
+                        self.consume_loop_break();
                         break;
                     }
                 }
@@ -843,11 +843,7 @@ impl Simulator {
                     self.continue_flag = false;
                     self.exec_statement(body);
                     if self.break_flag {
-                        // Keep the flag set while a `disable` unwinds to an
-                        // enclosing named block.
-                        if self.disable_target.is_none() {
-                            self.break_flag = false;
-                        }
+                        self.consume_loop_break();
                         break;
                     }
                     self.continue_flag = false;
@@ -880,11 +876,7 @@ impl Simulator {
                     rp_it += 1;
                     self.exec_statement(body);
                     if self.break_flag {
-                        // Keep the flag set while a `disable` unwinds to an
-                        // enclosing named block.
-                        if self.disable_target.is_none() {
-                            self.break_flag = false;
-                        }
+                        self.consume_loop_break();
                         break;
                     }
                     self.continue_flag = false;
@@ -927,11 +919,7 @@ impl Simulator {
                     self.continue_flag = false;
                     self.exec_statement(body);
                     if self.break_flag {
-                        // Keep the flag set while a `disable` unwinds to an
-                        // enclosing named block.
-                        if self.disable_target.is_none() {
-                            self.break_flag = false;
-                        }
+                        self.consume_loop_break();
                         break;
                     }
                 }
