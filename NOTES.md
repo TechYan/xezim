@@ -40,6 +40,9 @@ and unpacked array bounds. Regenerate cached designs and checkpoints.
   multiple drivers (§6.6.1, §11.5.1, §11.8.2).
 - Functions that take an unpacked array through a typedef keep receiving
   all its elements after repeated calls (§6.18, §13.5.1).
+- Passing a structure returned by a function to `push_back`, `push_front`
+  or `insert` preserves its queues, dynamic arrays and associative arrays
+  (§7.2.2, §7.10.2, §13.4.1).
 - A hard `dist` constraint can replace soft default weights even when both
   distributions cover exactly the same values. Disabling the hard constraint
   restores the default (§18.5.4, §18.5.14).

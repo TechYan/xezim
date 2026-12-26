@@ -6907,14 +6907,12 @@ impl Simulator {
                 // queue copies (`q2 = q`) and foreach loops with its string
                 // members intact. Storing only the packed scalar left every
                 // leaf-based consumer reading "".
-                // The result's dynamic members travel through the return
-                // staging, as for `r = make(...)`.
-                if xezim_core::vhdl::enabled() { self.pending_ret_struct = None; }
+                // §7.2.2: dynamic members are staged separately from the
+                // packed value. Only consume storage from this evaluation.
+                self.pending_ret_struct = None;
                 let v = self.queue_eval_arg(obj_name, arg);
                 self.spread_into_unpacked_struct(elem, &su, &v);
-                if xezim_core::vhdl::enabled() && self.pending_ret_struct.is_some() {
-                    self.copy_ret_struct_colls(elem, &su);
-                }
+                self.copy_ret_struct_colls(elem, &su);
                 // Keep the packed view even when no leaves can be laid out.
                 // The argument has already run; falling through would repeat
                 // its side effects (§13.5.1).
