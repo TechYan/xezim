@@ -1384,18 +1384,28 @@ impl Simulator {
     /// the size of an unbased literal. For a slice of a packed field, use
     /// its declared element stride without evaluating the receiver or index.
     fn packed_member_range_width(&self, s: &crate::ast::expr::RangeSelectData) -> Option<u32> {
-        if !matches!(&s.expr.kind, ExprKind::MemberAccess(_))
-            && !matches!(&s.expr.kind, ExprKind::Ident(h) if h.path.len() > 1)
+        let mut field = Self::peel_parens(&s.expr);
+        let mut depth = 0;
+        while let ExprKind::Index { expr, .. } = &field.kind {
+            field = Self::peel_parens(expr);
+            depth += 1;
+        }
+        if !matches!(&field.kind, ExprKind::MemberAccess(_))
+            && !matches!(&field.kind, ExprKind::Ident(h) if h.path.len() > 1)
         {
             return None;
         }
-        let (dt, 0) = self.expr_declared_dt_ref(&s.expr)? else {
+        let (dt, 0) = self.expr_declared_dt_ref(field)? else {
             return None;
         };
-        let width = self.struct_member_declared_width(&s.expr)?;
+        let width = self.struct_member_declared_width(field)?;
         let dims = self.packed_select_dims(dt, width)?;
-        let &(l, r) = dims.first()?;
-        let elements = u32::try_from(l.abs_diff(r).checked_add(1)?).ok()?;
+        // §7.4.1, §11.8.2: each preceding packed index consumes one
+        // dimension. A part-select spans units of the remaining stride.
+        let mut stride = width;
+        for &(l, r) in dims.get(..=depth)? {
+            stride /= u32::try_from(l.abs_diff(r).checked_add(1)?).ok()?;
+        }
         let bound =
             |e| super::elaborate::const_eval_i64_with_params(e, Some(&self.module.parameters));
         let n = match s.kind {
@@ -1404,7 +1414,7 @@ impl Simulator {
                 u64::try_from(bound(&s.right)?).ok()?
             }
         };
-        (width / elements)
+        stride
             .checked_mul(u32::try_from(n).ok()?)
             .filter(|&w| w > 0)
     }
