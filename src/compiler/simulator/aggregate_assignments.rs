@@ -6756,20 +6756,18 @@ impl Simulator {
         } else {
             None
         };
-        if let Some(src) = source.or_else(|| self.flat_member_name(arg)) {
-            if self.has_dynamic_array(&src)
-                || self.sig_contains_key(&format!("{}.size", src))
-            {
-                let n = self.get_queue_size(&src);
-                for j in 0..n {
-                    let v = self
-                        .get_signal_value_by_name(&format!("{}[{}]", src, j))
-                        .unwrap_or_else(|| Value::zero(32));
-                    self.set_signal_value_by_name(&format!("{}[{}]", elem, j), v);
-                }
-                self.set_queue_size(elem, n);
-                return;
+        if let Some(src) = source.or_else(|| self.flat_member_name(arg))
+            && (self.has_dynamic_array(&src) || self.sig_contains_key(&format!("{}.size", src)))
+        {
+            let n = self.get_queue_size(&src);
+            for j in 0..n {
+                let v = self
+                    .get_signal_value_by_name(&format!("{}[{}]", src, j))
+                    .unwrap_or_else(|| Value::zero(32));
+                self.set_signal_value_by_name(&format!("{}[{}]", elem, j), v);
             }
+            self.set_queue_size(elem, n);
+            return;
         }
         // §7.10.2.2, §10.10: a concatenation (`{1, 2}`) or pattern
         // (`'{3, 4, 5}`) pushed into a queue whose rows are queues or

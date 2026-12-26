@@ -13,6 +13,9 @@ enum VifParamKind {
     Value,
 }
 
+/// §7.8. String key, optional integral width and signedness, and class key.
+type AssocKeyMeta = (bool, Option<(u32, bool)>, bool);
+
 impl Simulator {
     /// Register the object-scoped dynamic or queue member `scoped` in the
     /// array tables with the shape a module-scope declaration of the same
@@ -3644,7 +3647,7 @@ impl Simulator {
     pub(super) fn assoc_dim_key_meta(
         &self,
         dim: &crate::ast::types::UnpackedDimension,
-    ) -> Option<(bool, Option<(u32, bool)>, bool)> {
+    ) -> Option<AssocKeyMeta> {
         let crate::ast::types::UnpackedDimension::Associative { data_type, .. } = dim else {
             return None;
         };
@@ -3665,7 +3668,7 @@ impl Simulator {
     pub(super) fn assoc_tail_key_meta(
         &self,
         tail: &[crate::ast::types::UnpackedDimension],
-    ) -> Option<Vec<(bool, Option<(u32, bool)>, bool)>> {
+    ) -> Option<Vec<AssocKeyMeta>> {
         if tail.is_empty() {
             return None;
         }
@@ -3688,7 +3691,7 @@ impl Simulator {
         &self,
         cdef: &crate::compiler::elaborate::ElaboratedClass,
         prop: &str,
-    ) -> Option<Vec<(bool, Option<(u32, bool)>, bool)>> {
+    ) -> Option<Vec<AssocKeyMeta>> {
         // Only a bare (path-free) simple property name; `[`, `.` and `::` names
         // are nested / M3-discarded struct paths.
         if prop.bytes().any(|b| matches!(b, b'[' | b'.')) {
@@ -3708,7 +3711,7 @@ impl Simulator {
         instance: &super::class_state::ClassInstance,
         chain_refs: &[&crate::compiler::elaborate::ElaboratedClass],
         ci: usize,
-    ) -> (bool, Option<(u32, bool)>, bool) {
+    ) -> AssocKeyMeta {
         use crate::ast::types::{DataType, SimpleType};
         use super::elaborate::KeyKind;
         match kk {
@@ -3793,7 +3796,7 @@ impl Simulator {
         instance: &super::class_state::ClassInstance,
         chain: &[std::sync::Arc<crate::compiler::elaborate::ElaboratedClass>],
         ci: usize,
-    ) -> Option<Vec<(bool, Option<(u32, bool)>, bool)>> {
+    ) -> Option<Vec<AssocKeyMeta>> {
         use super::elaborate::Dim;
         if !Self::is_assoc_of_assoc_prop(cdef, prop) {
             return None;

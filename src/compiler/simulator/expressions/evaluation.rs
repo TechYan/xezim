@@ -825,30 +825,31 @@ impl Simulator {
             // per-window initialiser and livelock). Skipped during elaboration-time
             // constant-function evaluation, where §13.4.3 makes each such call
             // independent.
-            if !self.in_const_param_eval && !self.static_local_names.is_empty() {
-                if let ExprKind::Ident(h) = &expr.kind {
-                    if h.path.len() == 1 && h.path[0].selects.is_empty() {
-                        let n = &h.path[0].name.name;
-                        // §10.6: a static input bound by `bind_override_inputs`
-                        // belongs to the task that installed the override.
-                        if self.override_rhs_depth != 0
-                            && let Some(key) = n.strip_prefix('\0')
-                            && let Some(value) = self.static_local_vars.get(key)
-                        {
-                            return value.clone();
-                        }
-                        if n.as_bytes()
-                            .first()
-                            .is_some_and(|&b| self.static_local_first[b as usize])
-                            && self.static_local_names.contains(n.as_str())
-                            && let Some(k) = self.static_local_key_for(n)
-                        {
-                            if self.static_local_keys.contains(&k)
-                                && let Some(v) = self.static_local_vars.get(&k).cloned()
-                            {
-                                return v;
-                            }
-                        }
+            if !self.in_const_param_eval
+                && !self.static_local_names.is_empty()
+                && let ExprKind::Ident(h) = &expr.kind
+                && h.path.len() == 1
+                && h.path[0].selects.is_empty()
+            {
+                let n = &h.path[0].name.name;
+                // §10.6: a static input bound by `bind_override_inputs`
+                // belongs to the task that installed the override.
+                if self.override_rhs_depth != 0
+                    && let Some(key) = n.strip_prefix('\0')
+                    && let Some(value) = self.static_local_vars.get(key)
+                {
+                    return value.clone();
+                }
+                if n.as_bytes()
+                    .first()
+                    .is_some_and(|&b| self.static_local_first[b as usize])
+                    && self.static_local_names.contains(n.as_str())
+                    && let Some(k) = self.static_local_key_for(n)
+                {
+                    if self.static_local_keys.contains(&k)
+                        && let Some(v) = self.static_local_vars.get(&k).cloned()
+                    {
+                        return v;
                     }
                 }
             }

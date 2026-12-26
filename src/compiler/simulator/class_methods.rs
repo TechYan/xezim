@@ -2818,7 +2818,7 @@ impl Simulator {
                                     // was bound as a scalar, so the
                                     // callee's push_backs never reached
                                     // the caller (§13.5.2).
-                                    Self::typedef_dims_via_tables(&self.module, &cname, &concrete)
+                                    Self::typedef_dims_via_tables(&self.module, cname, &concrete)
                                         .unwrap_or_default()
                                 } else {
                                     Vec::new()
