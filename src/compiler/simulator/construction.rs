@@ -87,9 +87,16 @@ impl Simulator {
         }
     }
 
-    pub(super) fn property_type_names_specialization(dt: Option<&DataType>) -> bool {
+    /// §6.18, §8.25: a typedef can carry all of a specialization's
+    /// arguments. Keep such scopes on the instance-aware layout path.
+    pub(super) fn property_type_names_specialization(&self, dt: Option<&DataType>) -> bool {
         matches!(dt, Some(DataType::TypeReference { name, type_args, .. })
-            if type_args.is_empty() && name.scopes.iter().any(|scope| !scope.type_args.is_empty()))
+        if type_args.is_empty() && name.scopes.iter().enumerate().any(|(i, scope)| {
+            !scope.type_args.is_empty()
+                || name.bound.has_explicit_empty_spec(i)
+                || (self.module.typedef_types.contains_key(&scope.name.name)
+                    && !self.module.packages.contains(&scope.name.name))
+        }))
     }
 
     /// §8.25: bind the declaring object's parameters before resolving a
@@ -101,7 +108,7 @@ impl Simulator {
         instance: &ClassInstance,
     ) -> Option<DataType> {
         let dt = self.class_prop_decl_type(cdef, prop)?;
-        if !Self::property_type_names_specialization(Some(dt)) {
+        if !self.property_type_names_specialization(Some(dt)) {
             return None;
         }
         let instance_params = instance.unslotted_props_map();

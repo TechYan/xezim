@@ -1383,7 +1383,7 @@ impl Simulator {
         }
         let raw_dt = cd.property_types.get(prop);
         let decl_dt = self.class_prop_decl_type(cd, prop);
-        if Self::property_type_names_specialization(decl_dt) {
+        if self.property_type_names_specialization(decl_dt) {
             return None;
         }
         let resolved_typedef = matches!(raw_dt, Some(DataType::TypeReference { dimensions, type_args, .. }) if dimensions.is_empty() && type_args.is_empty())

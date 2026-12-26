@@ -3398,8 +3398,12 @@ impl Simulator {
                     } else {
                         dt
                     };
-                    let dt = Self::resolve_type_ref(dt, &self.module.typedef_types);
-                    if matches!(dt, DataType::Struct(_)) {
+                    if self.property_type_names_specialization(Some(dt))
+                        || matches!(
+                            Self::resolve_type_ref(dt, &self.module.typedef_types),
+                            DataType::Struct(_)
+                        )
+                    {
                         set.insert(name.clone());
                     }
                 }

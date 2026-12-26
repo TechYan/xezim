@@ -419,7 +419,7 @@ impl Simulator {
         let mut scoped_key = None;
         let mut specialized = None;
         if let Some((_, cd)) = owners.get(prop)
-            && Self::property_type_names_specialization(self.class_prop_decl_type(cd, prop))
+            && self.property_type_names_specialization(self.class_prop_decl_type(cd, prop))
             && !cd.assoc_properties.contains_key(prop)
             && !cd.queue_properties.contains_key(prop)
             && !cd.static_collections.iter().any(|(name, ..)| name == prop)
