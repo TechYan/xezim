@@ -4741,6 +4741,52 @@ impl Simulator {
         })
     }
 
+    /// §7.4, §20.6.2: indexing a fixed array removes one dimension
+    /// at a time. A size query must not execute those index expressions,
+    /// even if the remaining dimensions are packed.
+    fn fixed_subarray_bits(&self, arg: &Expression) -> Option<u64> {
+        let (base, count) = Self::peel_index_selects(arg)?;
+        let ExprKind::Ident(h) = &base.kind else {
+            return None;
+        };
+        let name = self.resolve_hier_name(h);
+        if !(self.has_array_2d(&name) || self.has_array_nd(&name))
+            || self.has_dynamic_array(&name)
+            || self.has_queue_var(&name)
+            || self.method_local_shadows(&name)
+        {
+            return None;
+        }
+        let (dims, width) = self.unpacked_decl_shape(&name)?;
+        if count < dims.len() {
+            return dims[count..]
+                .iter()
+                .try_fold(u64::from(width), |n, &(l, r)| {
+                    n.checked_mul(l.abs_diff(r).checked_add(1)?)
+                });
+        }
+        // A class handle or a string can require a value-dependent query.
+        let dt = self.module.var_decl_types.get(name.as_ref())?;
+        if !matches!(
+            self.resolve_dt_ref(dt),
+            DataType::IntegerVector { .. }
+                | DataType::IntegerAtom { .. }
+                | DataType::Implicit { .. }
+        ) {
+            return None;
+        }
+        let packed = count - dims.len();
+        if packed == 0 {
+            return Some(u64::from(width));
+        }
+        let pd = self.module.packed_full_dims.get(name.as_ref())?;
+        pd.get(..packed)?
+            .iter()
+            .try_fold(u64::from(width), |n, &(l, r)| {
+                n.checked_div(l.abs_diff(r).checked_add(1)?)
+            })
+    }
+
     pub(super) fn eval_expr_system_call_body(
         &mut self,
         expr: &Expression,
@@ -5194,6 +5240,9 @@ impl Simulator {
                     // implicit NUL).
                     if matches!(&arg.kind, ExprKind::StringLiteral(s) if s.is_empty()) {
                         return Value::from_u64(8, 32);
+                    }
+                    if let Some(bits) = self.fixed_subarray_bits(arg) {
+                        return Value::from_u64(bits, 32);
                     }
                     // §20.6.2, §11.4.14.1: a class type or class handle is
                     // sized by the data members of its object, an associative
