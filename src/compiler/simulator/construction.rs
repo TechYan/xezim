@@ -3639,33 +3639,39 @@ impl Simulator {
         Some((kind, is_signed))
     }
 
+    /// §7.8: metadata shared by a struct's associative member and
+    /// each associative row nested inside a collection.
+    pub(super) fn assoc_dim_key_meta(
+        &self,
+        dim: &crate::ast::types::UnpackedDimension,
+    ) -> Option<(bool, Option<(u32, bool)>, bool)> {
+        let crate::ast::types::UnpackedDimension::Associative { data_type, .. } = dim else {
+            return None;
+        };
+        let (index, key_type) = super::elaborate::assoc_key_type_info(
+            data_type.as_deref(),
+            &self.module.parameters,
+            &self.module.typedefs,
+            &self.module.typedef_types,
+        );
+        let key_is_class = key_type
+            .as_deref()
+            .is_some_and(|t| self.module.classes.contains_key(t));
+        Some((self.string_keyed_dim(dim), index, key_is_class))
+    }
+
     /// Associative key metadata `(string_key, assoc_index_width, key_is_class)`
     /// for each associative dimension in `tail`.
     pub(super) fn assoc_tail_key_meta(
         &self,
         tail: &[crate::ast::types::UnpackedDimension],
     ) -> Option<Vec<(bool, Option<(u32, bool)>, bool)>> {
-        use crate::ast::types::UnpackedDimension as UD;
         if tail.is_empty() {
             return None;
         }
-        let mut out = Vec::with_capacity(tail.len());
-        for dim in tail {
-            let UD::Associative { data_type, .. } = dim else {
-                return None;
-            };
-            let string_key = self.string_keyed_dim(dim);
-            let (index, key_type) = super::elaborate::assoc_key_type_info(
-                data_type.as_deref(),
-                &self.module.parameters,
-                &self.module.typedefs,
-                &self.module.typedef_types,
-            );
-            let key_is_class =
-                key_type.as_deref().is_some_and(|t| self.module.classes.contains_key(t));
-            out.push((string_key, index, key_is_class));
-        }
-        Some(out)
+        tail.iter()
+            .map(|dim| self.assoc_dim_key_meta(dim))
+            .collect()
     }
 
     /// Whether an unslotted class-PROPERTY dynamic-of-assoc member

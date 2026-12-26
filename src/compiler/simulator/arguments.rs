@@ -2023,14 +2023,20 @@ impl Simulator {
             // Preserve the collections staged by its return before the
             // next actual can reuse the return buffer.
             let stage_members = stage_members || call_vals.is_some();
-            // §7.2.2, §13.5.1: for obj.rows[i], collections inside the
-            // element live under the receiver's storage key. The spelling
-            // of the handle alone does not identify that storage.
+            // §7.2.2, §13.5.1: collections within obj.prop or obj.rows[i]
+            // live under the receiver's storage key. Capture the actual
+            // object now so copy-out still targets it on return.
             let caller_base = pattern_tmp
                 .clone()
                 .or_else(|| {
                     if !members.is_empty() && self.chain_may_name_struct_prop(arg) {
-                        self.class_struct_element_path(arg)
+                        self.class_struct_element_path(arg).or_else(|| {
+                            let (handle, prop) = self.class_prop_receiver(arg)?;
+                            let decl = self.class_prop_struct(handle, &prop)?;
+                            (Self::spreads_member_wise(&decl)
+                                && !self.whole_class_array_prop(arg, handle, &prop))
+                            .then(|| format!("{handle}#{prop}"))
+                        })
                     } else {
                         None
                     }

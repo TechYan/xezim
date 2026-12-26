@@ -4949,33 +4949,6 @@ impl Simulator {
         };
         self.register_coll_name(name, kind, elem_w, string_key);
         if extra_routed {
-            // §8.7/§7.8: a `[ClassKey]` member keys entries by class handles;
-            // GC must trace those keys so a key referenced only inside a live
-            // struct collection is retained.
-            if let Some((handle, rel)) = self.parse_owned_class_rel(name)
-                && let Some((_, dims, depth)) = self.struct_member_path_decl(name)
-                && let Some(crate::ast::types::UnpackedDimension::Associative { data_type, .. }) =
-                    dims.get(depth)
-                && let Some(kt) = data_type.as_deref()
-            {
-                let tyname = match kt {
-                    crate::ast::types::DataType::TypeReference { name, .. } => {
-                        if let Some(s) = name.scopes.last() {
-                            Some(s.name.name.as_str())
-                        } else {
-                            Some(name.name.name.as_str())
-                        }
-                    }
-                    _ => None,
-                };
-                let is_class = tyname.is_some_and(|t| self.module.classes.contains_key(t));
-                if is_class
-                    && let Some(inst) = self.heap[handle].as_deref_mut()
-                    && let Some(ec) = inst.extra_coll_mut(rel)
-                {
-                    ec.key_is_class = true;
-                }
-            }
             return true;
         }
         if let Some((_, dims, depth)) = self.struct_member_path_decl(name) {
@@ -5577,8 +5550,19 @@ impl Simulator {
             && let Some((handle, rel)) = self.parse_owned_class_rel(name)
             && (!rel.ends_with(']') || self.parse_class_extra_assoc_row(name))
         {
+            // §7.8, §12.7.3: both direct access and whole-struct copies
+            // can materialize the member first. Keep the declared key
+            // width and signedness on the object for lookup and foreach.
+            // §8.7: the collector must also trace class-typed keys.
+            let key_meta = self
+                .struct_member_path_decl(name)
+                .and_then(|(_, dims, depth)| self.assoc_dim_key_meta(dims.get(depth)?));
             let ec = self.extract_extra_coll(handle, rel);
             ec.kind = Some(StructCollKind::Assoc);
+            if let Some((_, index, class_key)) = key_meta {
+                ec.assoc_index_width = index.or(ec.assoc_index_width);
+                ec.key_is_class |= class_key;
+            }
             if ec.elem_width == 0 {
                 ec.elem_width = elem_w;
             }
