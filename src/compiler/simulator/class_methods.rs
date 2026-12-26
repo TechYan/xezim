@@ -2779,12 +2779,46 @@ impl Simulator {
                             assoc_params.push((param, caller, is_out, prior));
                             continue;
                         }
-                        // §13.5.2: a formal with an unpacked QUEUE / array
-                        // dimension is a COLLECTION of structs, not a
-                        // member-wise struct formal — binding it here made
-                        // `ref rec_t items[$]` a scalar struct, so the
-                        // callee's push_backs never reached the caller.
-                        let struct_arg_binding = if port.dimensions.is_empty() {
+                        // §6.18, §13.5.2: resolve the unpacked dimensions before
+                        // treating a formal as a single struct. In `typedef item
+                        // items[$]; function void add(ref items q)` the queue
+                        // dimension belongs to the type, so binding the fields
+                        // of item here would lose the alias to the caller's q.
+                        let eff_dims: Vec<crate::ast::types::UnpackedDimension> =
+                            if port.dimensions.is_empty() {
+                                if let crate::ast::types::DataType::TypeReference { name, .. } =
+                                    &port.data_type
+                                {
+                                    let tn = &name.name.name;
+                                    // Resolve against the CALLEE's own
+                                    // type bindings — `this` isn't pushed
+                                    // yet while formals bind.
+                                    let concrete = self
+                                        .heap
+                                        .get(handle)
+                                        .and_then(|o| o.as_ref())
+                                        .and_then(|i| i.type_bindings().get(tn).cloned())
+                                        .or_else(|| {
+                                            self.resolve_type_param_with(tn, &self.current_spec)
+                                        })
+                                        .unwrap_or_else(|| tn.clone());
+                                    // CLASS-LOCAL typedef (`typedef int
+                                    // q_t[$];` inside the class): the dims
+                                    // live on the callee class's own
+                                    // typedef table, walked before the
+                                    // module's — a `ref q_t out_q` formal
+                                    // was bound as a scalar, so the
+                                    // callee's push_backs never reached
+                                    // the caller (§13.5.2).
+                                    Self::typedef_dims_via_tables(&self.module, &cname, &concrete)
+                                        .unwrap_or_default()
+                                } else {
+                                    Vec::new()
+                                }
+                            } else {
+                                port.dimensions.clone()
+                            };
+                        let struct_arg_binding = if eff_dims.is_empty() {
                             self.bind_unpacked_struct_arg(
                                 &port.name.name,
                                 &port.data_type,
@@ -2842,9 +2876,6 @@ impl Simulator {
                             }
                             continue;
                         }
-                        // §6.18/§6.20.3: typedef'd / type-param-bound
-                        // formal — dims live on the type (see the same
-                        // resolution in exec_function_call).
                         // getenv is NOT free: this probe ran once per
                         // typedef'd formal of every method call (0.85% of an
                         // AVIP run). Latch it once.
@@ -2864,40 +2895,6 @@ impl Simulator {
                                 );
                             }
                         }
-                        let eff_dims: Vec<crate::ast::types::UnpackedDimension> =
-                            if port.dimensions.is_empty() {
-                                if let crate::ast::types::DataType::TypeReference { name, .. } =
-                                    &port.data_type
-                                {
-                                    let tn = &name.name.name;
-                                    // Resolve against the CALLEE's own
-                                    // type bindings — `this` isn't pushed
-                                    // yet while formals bind.
-                                    let concrete = self
-                                        .heap
-                                        .get(handle)
-                                        .and_then(|o| o.as_ref())
-                                        .and_then(|i| i.type_bindings().get(tn).cloned())
-                                        .or_else(|| {
-                                            self.resolve_type_param_with(tn, &self.current_spec)
-                                        })
-                                        .unwrap_or_else(|| tn.clone());
-                                    // CLASS-LOCAL typedef (`typedef int
-                                    // q_t[$];` inside the class): the dims
-                                    // live on the callee class's own
-                                    // typedef table, walked before the
-                                    // module's — a `ref q_t out_q` formal
-                                    // was bound as a scalar, so the
-                                    // callee's push_backs never reached
-                                    // the caller (§13.5.2).
-                                    Self::typedef_dims_via_tables(&self.module, &cname, &concrete)
-                                        .unwrap_or_default()
-                                } else {
-                                    Vec::new()
-                                }
-                            } else {
-                                port.dimensions.clone()
-                            };
                         let queue_elem_w = matches!(
                             eff_dims.first(),
                             Some(
