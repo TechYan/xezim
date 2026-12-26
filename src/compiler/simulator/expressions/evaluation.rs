@@ -829,6 +829,14 @@ impl Simulator {
                 if let ExprKind::Ident(h) = &expr.kind {
                     if h.path.len() == 1 && h.path[0].selects.is_empty() {
                         let n = &h.path[0].name.name;
+                        // §10.6: a static input bound by `bind_override_inputs`
+                        // belongs to the task that installed the override.
+                        if self.override_rhs_depth != 0
+                            && let Some(key) = n.strip_prefix('\0')
+                            && let Some(value) = self.static_local_vars.get(key)
+                        {
+                            return value.clone();
+                        }
                         if n.as_bytes()
                             .first()
                             .is_some_and(|&b| self.static_local_first[b as usize])

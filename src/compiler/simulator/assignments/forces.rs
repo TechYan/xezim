@@ -3,6 +3,65 @@
 use super::*;
 
 impl Simulator {
+    /// §6.21, §10.6, §13.3.2: an override can be evaluated by another
+    /// process, or after the task returns. Give each static input it reads
+    /// a persistent cell, and name that cell in the stored expression.
+    /// A later call can change the input without issuing another force.
+    pub(in crate::compiler::simulator) fn bind_override_inputs(
+        &mut self,
+        rhs: &Expression,
+    ) -> Option<Expression> {
+        let (task, _) = self.static_local_syncs.last()?;
+        let td = self.module.tasks.get(task)?;
+        if td.lifetime == Some(crate::ast::types::Lifetime::Automatic) {
+            return None;
+        }
+        let mut reads = HashSet::default();
+        Self::collect_expr_reads(rhs, &self.module, &mut reads);
+        let mut bindings = HashMap::default();
+        let mut inputs = Vec::new();
+        for port in &td.ports {
+            let name = &port.name.name;
+            if port.direction != PortDirection::Input
+                || !port.dimensions.is_empty()
+                || !reads.contains(name)
+            {
+                continue;
+            }
+            let Some(value) = self.local_stack.last()?.get(name) else {
+                continue;
+            };
+            let key = self.static_task_formal_key(task, td.span, name);
+            // A single identifier, distinct even from a package-qualified
+            // reference in the same expression.
+            bindings.insert(
+                name.clone(),
+                Self::bare_ident_expr(format!("\0{key}"), rhs.span),
+            );
+            if !self.static_local_keys.contains(&key) {
+                inputs.push((name.clone(), key, value.clone()));
+            }
+        }
+        if bindings.is_empty() {
+            return None;
+        }
+        let (_, cells) = self.static_local_syncs.last_mut()?;
+        for (name, key, value) in inputs {
+            self.static_local_first[name.as_bytes()[0] as usize] = true;
+            self.static_local_names.insert(name.clone());
+            self.static_local_keys.insert(key.clone());
+            self.static_local_vars.insert(key.clone(), value);
+            cells.push((name, key));
+        }
+        Some(crate::elaborate::rewrite_expr(
+            rhs,
+            "",
+            &bindings,
+            &std::collections::HashSet::new(),
+            &HashMap::default(),
+        ))
+    }
+
     pub(in crate::compiler::simulator) fn remove_active_force_expr(&mut self, key: &str) {
         self.active_force_exprs.retain(|entry| {
             if entry.key != key {

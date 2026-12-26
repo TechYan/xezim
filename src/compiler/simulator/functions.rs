@@ -1315,6 +1315,20 @@ impl Simulator {
         (declared == Some(span)).then(|| pkg.clone())
     }
 
+    /// §13.3.2: input and output formals of a static task share the
+    /// task's lifetime, including when a package supplies its declaration.
+    pub(super) fn static_task_formal_key(
+        &self,
+        task: &str,
+        span: crate::ast::Span,
+        name: &str,
+    ) -> String {
+        match self.subroutine_decl_scope(task, span, true) {
+            Some(pkg) => format!("{pkg}::{task}::{name}"),
+            None => format!("{task}::{name}"),
+        }
+    }
+
     /// Execute a module-level task call with arguments.
     pub(super) fn exec_task_call(&mut self, td: &TaskDeclaration, args: &[Expression]) {
         // §26.3: the package this body belongs to — see `exec_function_call`.
@@ -3665,7 +3679,7 @@ impl Simulator {
         let mut queue_writebacks: Vec<(String, String)> = Vec::new();
         let static_task =
             method_ctx.is_none() && td.lifetime != Some(crate::ast::types::Lifetime::Automatic);
-        let mut static_outputs = Vec::new();
+        let mut static_formals = Vec::new();
         let mut leaf_aliases: Vec<(String, String)> = Vec::new();
         for (i, port) in td.ports.iter().enumerate() {
             // A type-parameter formal's bound type: a typedef (an unpacked
@@ -3902,10 +3916,7 @@ impl Simulator {
                         // formal. An NBA to it may mature after the copy-out.
                         if static_task && !vif_formal_indices.contains(&i) {
                             let task = &td.name.name.name;
-                            let key = match self.subroutine_decl_scope(task, td.span, true) {
-                                Some(pkg) => format!("{pkg}::{task}::{name}"),
-                                None => format!("{task}::{name}"),
-                            };
+                            let key = self.static_task_formal_key(task, td.span, name);
                             self.static_local_first[name.as_bytes()[0] as usize] = true;
                             self.static_local_names.insert(name.clone());
                             self.static_local_keys.insert(key.clone());
@@ -3914,7 +3925,7 @@ impl Simulator {
                                 .entry(key.clone())
                                 .or_insert(default)
                                 .clone();
-                            static_outputs.push((name.clone(), key));
+                            static_formals.push((name.clone(), key));
                             value
                         } else {
                             default
@@ -4112,6 +4123,17 @@ impl Simulator {
                     {
                         val.is_signed = true;
                     }
+                    // §13.3.2: a previous activation may have installed a
+                    // procedural continuous assignment reading this input.
+                    let name = &port.name.name;
+                    if static_task && self.static_local_names.contains(name) {
+                        let task = &td.name.name.name;
+                        let key = self.static_task_formal_key(task, td.span, name);
+                        if self.static_local_keys.contains(&key) {
+                            self.static_local_vars.insert(key.clone(), val.clone());
+                            static_formals.push((name.clone(), key));
+                        }
+                    }
                     locals.insert(port.name.name.clone(), val);
                 }
             }
@@ -4163,7 +4185,7 @@ impl Simulator {
         self.push_local_frame_typed(locals, frame_types);
         // §6.21: open a static-local sync frame keyed by this task name.
         let sync_name = self.sync_frame_name(&td.name.name.name);
-        self.static_local_syncs.push((sync_name, static_outputs));
+        self.static_local_syncs.push((sync_name, static_formals));
         // LRM §25.9: virtual-interface formals. When a formal's
         // declared data type names a known interface, register an
         // alias from the formal name to the caller's actual ident.

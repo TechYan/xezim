@@ -2303,6 +2303,8 @@ impl Simulator {
                             && Self::same_target_expr(lvalue, rvalue)
                     });
                     let rvalue = hold.unwrap_or(rvalue);
+                    let bound_rhs = self.bind_override_inputs(rvalue);
+                    let rvalue = bound_rhs.as_ref().unwrap_or(rvalue);
                     let lvalue = fixed.as_ref().unwrap_or(lvalue);
                     if !matches!(lvalue.kind, ExprKind::Concatenation(_))
                         && self.force_index_xz(lvalue)
