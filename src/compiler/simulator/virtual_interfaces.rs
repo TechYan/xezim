@@ -4744,12 +4744,8 @@ impl Simulator {
             let Some((bound, _)) = self.vif_recv_path(&h.path[..=i]) else {
                 continue;
             };
-            // IDENTITY REWRITE GUARD. Every consumer RE-ENTERS on the rewrite,
-            // so a rewrite that reproduces its input recurses until the stack
-            // dies. The universal UVM convention names the class property after
-            // the interface instance (`virtual foo_if vif;` bound to
-            // `foo_if vif()`), so `vif.x` would rebase to `vif.x`. Declining is
-            // exactly equivalent: the path already names the instance.
+            // A flat identifier already spells the instance path. Unlike a
+            // MemberAccess chain, it needs no conversion for method lookup.
             if i == 0 && seg.selects.is_empty() && bound == name {
                 return None;
             }
@@ -4768,19 +4764,11 @@ impl Simulator {
             ExprKind::Ident(h) if h.path.len() >= 2 => self.vif_rebase_ident(h, e.span),
             ExprKind::MemberAccess(bx_member_access47) => {let (recv, member) = (&bx_member_access47.expr, &bx_member_access47.member);
                 if let Some((bound, _)) = self.vif_recv_target(recv) {
-                    // Identity guard (see `vif_rebase_ident`): the receiver
-                    // already names the bound instance.
-                    if matches!(&recv.kind, ExprKind::Ident(rh)
-                        if rh.path.len() == 1
-                            && rh.path[0].selects.is_empty()
-                            && rh.path[0].name.name == bound)
-                    {
-                        return None;
-                    }
-                    // The instance's member as ONE flat identifier — exactly
-                    // the module-scope spelling `bus.data` of the same access,
-                    // which every consumer (width inference and NBA targets
-                    // included) resolves.
+                    // §25.9: even if the handle and instance have the same
+                    // name, turn the class member chain into an instance path.
+                    // Otherwise e.g. vif.q.size() looks for a class collection.
+                    // resolved_iface_expr roots the result, so re-entry stops
+                    // at the root check in vif_rebase_ident.
                     let mut segs = Self::iface_path_segs(&bound, e.span);
                     segs.push(crate::ast::expr::HierPathSegment {
                         name: member.clone(),
