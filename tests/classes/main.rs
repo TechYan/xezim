@@ -1002,3 +1002,5 @@ mod specialized_array_leaf;
 mod descending_associative_row;
 
 mod associative_row_key_effects;
+
+mod hard_and_soft_dist;
