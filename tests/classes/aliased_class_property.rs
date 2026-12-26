@@ -18,6 +18,7 @@ module top;
   import layouts::*;
   function automatic void save(input wide_t::word_t value);
     holder h=new;
+    $display("T|initial %0d %0d", $bits(h.data), $bits(h.other));
     h.data=value;
     h.other={4'hb,7'h12,5'h1a};
     $display("T|width %0d %0d %0d", $bits(value), $bits(h.data), $bits(h.other));
@@ -36,6 +37,7 @@ endmodule
     assert_eq!(
         lines,
         [
+            "T|initial 72 16",
             "T|width 72 72 16",
             "T|data a46000000000000001 a46000000000000001 a 23",
             "T|other b25a b 12"
