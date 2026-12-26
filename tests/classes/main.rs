@@ -986,3 +986,5 @@ mod ranged_method_result;
 mod queue_typedef_formal;
 
 mod struct_element_collection_formal;
+
+mod instance_handle_constructor;
