@@ -355,7 +355,8 @@ thread_local! {}
 // 3277: conditional class handles keep their identity (§11.4.11).
 // 3278: qualify static collection storage shared with a caller's local (§8.9).
 // 3279: preserve scalar formals after vector arguments (§13.5.2).
-const METHOD_CACHE_COMPILER_SALT: u64 = 0x6370_6666_3279;
+// 3280: keep module associative array accesses keyed in functions (§7.8).
+const METHOD_CACHE_COMPILER_SALT: u64 = 0x6370_6666_3280;
 
 /// Rows of `Simulator::elem_struct_memo`: object class -> member -> (the
 /// specialization's value parameters, the struct laid out with them).

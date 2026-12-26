@@ -4020,6 +4020,11 @@ impl Simulator {
                     compiler.set_typedefs(&self.module.typedefs, &self.module.typedef_elem_widths);
                     compiler.set_typedef_types(&self.module.typedef_types);
                     Self::set_pattern_type_tables(&self.module, &mut compiler);
+                    // §7.8: a module associative array can also be referenced by
+                    // a function. Keep its index on the keyed collection path,
+                    // even when the declaration has a packed signal placeholder.
+                    compiler.set_assoc_arrays(&self.module.associative_arrays);
+                    compiler.set_assoc_elem_widths(&self.module.assoc_elem_widths);
                     // §7.5/§7.10: a design-scope dynamic array or queue element
                     // is read and written by the interpreter (`array_operand`).
                     compiler.set_collection_denies(
