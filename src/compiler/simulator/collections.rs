@@ -5733,9 +5733,14 @@ impl Simulator {
     /// formal reads its own string, not a caller's `str[$]`.
     #[inline(never)]
     pub(super) fn frame_scalar_shadows(&self, bare: &str) -> bool {
-        self.local_stack
-            .last()
-            .is_some_and(|f| f.contains_key(bare))
+        self.local_stack.last().is_some_and(|frame| {
+            // §6.21, §23.9: an unpacked structure has leaves and a
+            // `name.` marker in its frame, but no scalar `name` entry.
+            frame.contains_key(bare)
+                || (self.any_struct_formal_markers
+                    && self.struct_root_names.contains(bare)
+                    && frame.contains_key(&format!("{bare}.")))
+        })
     }
 
     /// §23.9 / §8.10: a MODULE-level collection named `bare` is out of scope

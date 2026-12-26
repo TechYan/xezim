@@ -43,6 +43,9 @@ and unpacked array bounds. Regenerate cached designs and checkpoints.
 - Passing a structure returned by a function to `push_back`, `push_front`
   or `insert` preserves its queues, dynamic arrays and associative arrays
   (§7.2.2, §7.10.2, §13.4.1).
+- Assigning a structure returned by a function to an array element replaces
+  its collection members, including empty ones. A local structure or formal
+  hides a same-named array in its caller (§6.21, §7.2.2, §13.5.1, §23.9).
 - A hard `dist` constraint can replace soft default weights even when both
   distributions cover exactly the same values. Disabling the hard constraint
   restores the default (§18.5.4, §18.5.14).
