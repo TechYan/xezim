@@ -4189,6 +4189,9 @@ impl Simulator {
                 return None;
             }
             if i == steps.len() {
+                if let Some(w) = self.specialized_decl_width(&mdt) {
+                    return Some(w);
+                }
                 let resolved = self.resolve_dt(&mdt);
                 if matches!(resolved, DataType::Real { .. }) {
                     return Some(64);

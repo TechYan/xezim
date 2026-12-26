@@ -3599,11 +3599,7 @@ impl Simulator {
             DataType::Struct(inner) if Self::spreads_member_wise(inner) => {
                 self.unpacked_struct_leaf_width(inner, rest, depth + 1)
             }
-            _ if rest.is_empty() => Some(super::elaborate::resolve_type_width(
-                &m.data_type,
-                Some(&self.module.parameters),
-                Some(&self.module.typedefs),
-            )),
+            _ if rest.is_empty() => Some(self.struct_leaf_decl_width(&m.data_type)),
             _ => None,
         }
     }
@@ -3965,11 +3961,7 @@ impl Simulator {
             }
             // Leaf: the cell width is the member's PACKED width — its
             // declarator dimensions became `[i]` key parts above.
-            let mw = resolve_type_width(
-                &dt,
-                Some(&self.module.parameters),
-                Some(&self.module.typedefs),
-            )
+            let mw = self.struct_leaf_decl_width(&dt)
             .max(1);
             let tail = &rest[i..];
             if tail.is_empty() {
@@ -7848,11 +7840,7 @@ impl Simulator {
             .iter()
             .find(|m| m.declarators.iter().any(|d| d.name.name == field))
             .map(|m| {
-                resolve_type_width(
-                    &m.data_type,
-                    Some(&self.module.parameters),
-                    Some(&self.module.typedefs),
-                )
+                self.struct_leaf_decl_width(&m.data_type)
                 .max(1)
             })
     }

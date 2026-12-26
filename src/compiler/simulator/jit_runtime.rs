@@ -1425,11 +1425,7 @@ impl Simulator {
             | DataType::Enum(_) => {}
             _ => return None,
         }
-        let w = super::elaborate::resolve_type_width_env(
-            dt,
-            Some(&self.module.parameters),
-            Some(&self.module.typedefs),
-        );
+        let w = self.struct_leaf_decl_width(dt);
         (w > 0).then_some(w)
     }
 

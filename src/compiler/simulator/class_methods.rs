@@ -1534,11 +1534,7 @@ impl Simulator {
                 // storage paths' own default.
                 continue;
             } else {
-                let mw = super::elaborate::resolve_type_width(
-                    &m.data_type,
-                    Some(&self.module.parameters),
-                    Some(&self.module.typedefs),
-                )
+                let mw = self.struct_leaf_decl_width(&m.data_type)
                 .max(1);
                 let mut v = if self.type_starts_x(&m.data_type) {
                     Value::new(mw)
@@ -1785,13 +1781,25 @@ impl Simulator {
     /// §8.25, §13.5: the width of a formal or return type named through a
     /// class specialization (`box#(PX)::item_t`), the specialization's
     /// struct; the bare name is the default specialization's.
-    fn specialized_decl_width(&self, dt: &DataType) -> Option<u32> {
+    pub(super) fn specialized_decl_width(&self, dt: &DataType) -> Option<u32> {
         let st = self.design_specialized_decl_type(dt)?;
         Some(super::elaborate::resolve_type_width(
             &st,
             Some(&self.module.parameters),
             Some(&self.module.typedefs),
         ))
+    }
+
+    /// §7.2.1, §8.25: a member named via a class specialization has the
+    /// specialized layout even before a backing cell has been allocated.
+    pub(super) fn struct_leaf_decl_width(&self, dt: &DataType) -> u32 {
+        self.specialized_decl_width(dt).unwrap_or_else(|| {
+            super::elaborate::resolve_type_width(
+                dt,
+                Some(&self.module.parameters),
+                Some(&self.module.typedefs),
+            )
+        })
     }
 
     pub(super) fn method_formal_param_width(

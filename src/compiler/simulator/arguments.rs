@@ -1533,11 +1533,7 @@ impl Simulator {
             return;
         }
         for m in &su.members {
-            let mw = super::elaborate::resolve_type_width(
-                &m.data_type,
-                Some(&self.module.parameters),
-                Some(&self.module.typedefs),
-            );
+            let mw = self.struct_leaf_decl_width(&m.data_type);
             // §6.18: a typedef preserves the member's real type.
             let is_real = self.dt_is_real(&m.data_type);
             let mut dv = if is_real {

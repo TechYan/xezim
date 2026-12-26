@@ -3028,11 +3028,7 @@ impl Simulator {
                             .iter()
                             .find(|m| m.declarators.iter().any(|d| d.name.name == member.name))
                             .map(|m| {
-                                let w = super::elaborate::resolve_type_width(
-                                    &m.data_type,
-                                    Some(&self.module.parameters),
-                                    Some(&self.module.typedefs),
-                                )
+                                let w = self.struct_leaf_decl_width(&m.data_type)
                                 .max(1);
                                 let sg = super::elaborate::is_type_signed_resolved(
                                     &m.data_type,
