@@ -50,3 +50,49 @@ endmodule
         ]
     );
 }
+
+#[test]
+fn reverse_a_row_in_place_with_one_call_per_key() {
+    let src = r#"
+module top;
+  typedef logic [7:0] line_t[0:2];
+  logic [7:0] rows[int][6:4];
+  int n_key, n_row;
+  function automatic int key();
+    ++n_key;
+    return 7;
+  endfunction
+  function automatic line_t row(input byte x);
+    ++n_row;
+    return '{ x, 8'h32, 8'h21 };
+  endfunction
+  function automatic line_t mirror(input line_t v);
+    ++n_row;
+    return '{ v[2], v[1], v[0] };
+  endfunction
+  initial begin
+    line_t val;
+    val=row(8'h43);
+    $display("T|temporary %h %h %h %0d",val[0],val[1],val[2],n_row);
+    rows[key()]=row(8'h54);
+    $display("T|call %h %h %h %0d %0d %0d",rows[7][6],rows[7][5],rows[7][4],rows.num(),n_key,n_row);
+    rows[key()]=mirror(rows[key()]);
+    $display("T|reverse %h %h %h %0d %0d %0d",rows[7][6],rows[7][5],rows[7][4],rows.num(),n_key,n_row);
+  end
+endmodule
+"#;
+    let result = xezim::simulate(src, 100).unwrap();
+    let lines: Vec<_> = result
+        .output
+        .iter()
+        .map(|line| line.message.trim())
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "T|temporary 43 32 21 1",
+            "T|call 54 32 21 1 1 2",
+            "T|reverse 21 32 54 1 3 3"
+        ]
+    );
+}
