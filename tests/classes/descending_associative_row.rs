@@ -21,6 +21,7 @@ module top;
     db.put("abc",1,8'hab);
     db.put("xyz",0,8'hd2);
     v=db.rows["abc"];
+    $display("T|order %0d %0d %0d %0d",$left(db.rows,2),$right(db.rows,2),$left(db.rows["abc"]),$increment(db.rows,2));
     $display("T|after %0d %h %h %h",db.rows.num(),v[0],v[1],v[2]);
     $display("T|direct %h %h %h",db.rows["xyz"][4],db.rows["xyz"][3],db.rows["xyz"][2]);
     db.rows["uvw"]=v;
@@ -39,6 +40,7 @@ endmodule
         [
             "T|before 1 1a xx 6e",
             "T|before 1 xx xx xx",
+            "T|order 4 2 4 1",
             "T|after 2 1a ab 6e",
             "T|direct d2 xx xx",
             "T|back 3 1a ab 6e"
