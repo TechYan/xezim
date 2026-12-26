@@ -1472,21 +1472,17 @@ impl Simulator {
             self.edge_signal_names.insert(name);
             self.edge_signal_ids.push(sig_id);
         }
-        // Dropped-cell early warning: a flop clock/reset that is an IMPLICIT
-        // (undeclared) net means the driver instance was dropped — almost
-        // always an unresolved vendor cell (see the '-v resolution summary'
-        // notes). The X clock/reset then silently corrupts everything
-        // downstream (dead clocks, dividers stuck in reset), which shows up
-        // hours later as a hang or an oracle mismatch. Say it up front, once,
-        // with the offending nets, so the missing library is fixed instead of
-        // debugged. (Same family as the UDP-terminal IMPLICIT-NET note, but
-        // for RTL edge blocks and always-on rather than --primitive-verbose.)
+        // §6.10, §10.3: a continuous assignment can declare its own
+        // implicit net. Report a possible missing cell only when the
+        // compiled design has no driver for this clock or reset.
         if !self.module.implicit_nets.is_empty() {
             let mut hit: HashMap<String, usize> = HashMap::default();
             for block in self.edge_blocks.iter() {
                 for sens in &block.resolved_sensitivities {
                     let name = self.name_for_id(sens.signal_id);
-                    if self.module.implicit_nets.contains(name) {
+                    if self.module.implicit_nets.contains(name)
+                        && !self.comb_writer_counts.contains_key(&sens.signal_id)
+                    {
                         *hit.entry(name.to_string()).or_default() += 1;
                     }
                 }
@@ -1500,10 +1496,8 @@ impl Simulator {
                     .map(|(n, c)| format!("'{}' ({} block(s))", n, c))
                     .collect();
                 eprintln!(
-                    "[xezim][warning] {} edge-block clock/reset input(s) are IMPLICIT \
-                     (undeclared) nets — the driving instance was likely DROPPED as an \
-                     unresolved cell (see 'unresolved definition' notes above). These \
-                     clocks/resets stay X and everything they clock is dead: {}{}",
+                    "[xezim][warning] {} edge-block clock/reset input(s) are implicit \
+                     nets with no known driver. Check for unresolved cells: {}{}",
                     hit.len(),
                     shown.join(", "),
                     if names.len() > 8 {
