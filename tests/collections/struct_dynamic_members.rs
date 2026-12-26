@@ -324,3 +324,37 @@ endmodule
     ];
     assert_eq!(t_lines(src), expected);
 }
+
+/// §7.2.1, §7.5, §11.5.1. An indexed dynamic member selects one
+/// complete element both in a module variable and in an automatic local.
+#[test]
+fn dynamic_members_hold_entire_elements_in_a_local_structure() {
+    let src = r#"
+module top;
+  typedef struct packed { logic [8:0] m; logic[14:0] n; } pixel_t;
+  typedef struct { pixel_t pixels[]; int tags[]; } patch_t;
+  patch_t a;
+  task automatic draw();
+    patch_t b;
+    pixel_t tmp=24'hcafe21;
+    a.pixels=new[1]; a.tags=new[1]; b.pixels=new[1]; b.tags=new[1];
+    a.pixels[0]=tmp; a.tags[0]=21;
+    b.pixels[0]=tmp; b.tags[0]=22;
+    $display("T|a %0d %h %h %0d",a.pixels.size(),a.pixels[0],a.pixels[0].n,a.tags[0]);
+    $display("T|b %0d %h %h %0d",b.pixels.size(),b.pixels[0],b.pixels[0].n,b.tags[0]);
+    a.pixels[0]=24'hdeaadc;
+    b.pixels[0]=24'hc0ffee;
+    $display("T|literal %h %h",a.pixels[0],b.pixels[0]);
+  endtask
+  initial draw();
+endmodule
+"#;
+    assert_eq!(
+        t_lines(src),
+        [
+            "T|a 1 cafe21 7e21 21",
+            "T|b 1 cafe21 7e21 22",
+            "T|literal deaadc c0ffee",
+        ]
+    );
+}
