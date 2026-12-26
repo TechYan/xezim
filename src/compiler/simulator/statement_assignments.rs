@@ -1274,7 +1274,7 @@ impl Simulator {
                         }
                     }
                 }
-            } else if src == "__xz_ret_rows__" {
+            } else if src == Self::RET_ROWS_SNAP {
                 self.copy_dyn_tree(&dst, &src);
             } else if let Some(leaves) = self.ret_fixed_leaf_names(&dst)
                 && self.get_queue_size(&src) == leaves.len() as u64
@@ -1380,7 +1380,7 @@ impl Simulator {
         self.vm_ret_vals = None;
         self.eval_expr(arg);
         let name = self.take_pending_ret_collection()?;
-        if name == "__xz_ret_coll__" {
+        if name == "__xz_ret_coll__" || name == Self::RET_ROWS_SNAP {
             // A returned value has a zero-based sequence, even when its
             // source was a fixed array with another declared range (§7.6).
             // The return side channel supplies size and leaves; collection

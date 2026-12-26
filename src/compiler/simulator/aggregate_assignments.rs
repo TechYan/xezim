@@ -1862,6 +1862,8 @@ impl Simulator {
     /// returns (see `snapshot_ret_fixed`).
     pub(super) const RET_STRUCT_SNAP: &'static str = "__xz_ret_sa__";
 
+    pub(super) const RET_ROWS_SNAP: &'static str = "__xz_ret_rows__";
+
     /// Copy the returned associative array `src` to the reserved snapshot,
     /// register it and hand it to the caller via `pending_ret_collection`.
     pub(super) fn snapshot_ret_assoc(&mut self, src: &str) {
@@ -5646,6 +5648,10 @@ impl Simulator {
             if self.has_dynamic_array(&srow) {
                 self.register_dyn_row_like(&drow, &srow);
                 self.copy_dyn_tree(&drow, &srow);
+            } else if self.has_dynamic_array(&drow) {
+                // §7.5: the unallocated source row replaces any old row.
+                self.clear_dyn_row(&drow);
+                self.set_queue_size(&drow, 0);
             } else {
                 self.queue_copy_elem(src, i, dst, i);
             }
@@ -5689,9 +5695,8 @@ impl Simulator {
             matches!(shape.dims.get(depth + 1), Some(Dim::Dyn | Dim::Queue))
         }) || self.has_dynamic_array(&format!("{src}[0]"));
         let snapshot = if nested {
-            let name = "__xz_ret_rows__";
-            self.copy_dyn_tree(name, src);
-            name
+            self.copy_dyn_tree(Self::RET_ROWS_SNAP, src);
+            Self::RET_ROWS_SNAP
         } else {
             let name = "__xz_ret_coll__";
             self.copy_whole_queue(name, src);
