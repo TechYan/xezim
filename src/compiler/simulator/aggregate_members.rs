@@ -1591,6 +1591,23 @@ impl Simulator {
         Some(out)
     }
 
+    /// §7.2, §11.5.1: for rows[k].header and rows[k].items[i], the
+    /// packed layout belongs to the field of the unpacked element. Walk
+    /// declarations only. The value read already evaluated the indexes.
+    fn indexed_field_layout(
+        &self,
+        base: &Expression,
+    ) -> Option<crate::ast::types::StructUnionType> {
+        if !matches!(base.kind, ExprKind::MemberAccess(_)) || !Self::has_index_select(base) {
+            return None;
+        }
+        let dt = self.lvalue_static_type(base)?;
+        match self.resolve_dt_ref(&dt) {
+            DataType::Struct(su) if su.packed && !Self::spreads_member_wise(su) => Some(su.clone()),
+            _ => None,
+        }
+    }
+
     /// The PACKED-struct element type of an array-typed expression —
     /// `o.arr[0]`, `cfg[x][y]`, `this.m[i]` — by stripping the index
     /// selects and resolving the container's declared element typedef.
@@ -1604,6 +1621,9 @@ impl Simulator {
         let mut base = e;
         while let ExprKind::Index { expr: b, .. } = &base.kind {
             base = b;
+        }
+        if let Some(su) = self.indexed_field_layout(base) {
+            return Some(su);
         }
         // The container: a bare class member (`arr[0]` inside a method),
         // an object member (`o.arr[0]` — the parser yields the dotted head as
@@ -1857,6 +1877,9 @@ impl Simulator {
         &mut self,
         e: &Expression,
     ) -> Option<crate::ast::types::StructUnionType> {
+        if let Some(su) = self.indexed_field_layout(e) {
+            return Some(su);
+        }
         let resolved = match &e.kind {
             ExprKind::Call(bx_call2) => {let func = &bx_call2.func;
                 let ret = self.call_return_type(func)?;
