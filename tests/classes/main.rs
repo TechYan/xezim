@@ -988,3 +988,5 @@ mod queue_typedef_formal;
 mod struct_element_collection_formal;
 
 mod instance_handle_constructor;
+
+mod aliased_class_property;
