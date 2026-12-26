@@ -108,6 +108,11 @@ impl Simulator {
     /// formals keep the caller value untouched (mirrors the direct integral
     /// formal handling that a raw `TypeReference` port bypassed).
     pub(super) fn scalar_formal_integral(&self, dt: &DataType) -> Option<(u32, bool)> {
+        // §13.5.2: a new direction without a data type starts a logic
+        // formal. Inherited types have already been copied by the parser.
+        if matches!(dt, DataType::Implicit { dimensions, .. } if dimensions.is_empty()) {
+            return Some((1, super::elaborate::is_type_signed(dt)));
+        }
         self.scalar_integral_in(dt, &self.module.typedef_types, &self.module.typedefs)
     }
 
@@ -162,10 +167,9 @@ impl Simulator {
         }
         let dt = &port.data_type;
         let integral = match dt {
-            DataType::IntegerAtom { .. } | DataType::IntegerVector { .. } => {
-                self.scalar_formal_integral(dt)
-            }
-            DataType::Implicit { dimensions, .. } if !dimensions.is_empty() => {
+            DataType::IntegerAtom { .. }
+            | DataType::IntegerVector { .. }
+            | DataType::Implicit { .. } => {
                 self.scalar_formal_integral(dt)
             }
             DataType::TypeReference {

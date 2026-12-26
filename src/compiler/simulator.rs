@@ -354,7 +354,8 @@ thread_local! {}
 // 3276: class handle assignments ignore widths from outer frames (§23.9).
 // 3277: conditional class handles keep their identity (§11.4.11).
 // 3278: qualify static collection storage shared with a caller's local (§8.9).
-const METHOD_CACHE_COMPILER_SALT: u64 = 0x6370_6666_3278;
+// 3279: preserve scalar formals after vector arguments (§13.5.2).
+const METHOD_CACHE_COMPILER_SALT: u64 = 0x6370_6666_3279;
 
 /// Rows of `Simulator::elem_struct_memo`: object class -> member -> (the
 /// specialization's value parameters, the struct laid out with them).

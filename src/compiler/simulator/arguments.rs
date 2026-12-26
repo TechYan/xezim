@@ -1063,19 +1063,20 @@ impl Simulator {
     /// A formal no collection, struct, array or associative binder claims:
     /// no unpacked dimensions and a built-in integral, real or string type.
     pub(super) fn port_is_plain_scalar(port: &crate::ast::decl::FunctionPort) -> bool {
-        // §13.5.1: `[W-1:0] v` is an integral formal even when the
-        // declaration omits `logic`; its actual takes the declared width.
+        // §13.5.1–2: the parser has resolved inherited types. A remaining
+        // implicit formal is integral, including scalar `input v`.
         port.dimensions.is_empty()
-            && (matches!(
+            && matches!(
                 port.data_type,
                 DataType::IntegerAtom { .. }
                     | DataType::IntegerVector { .. }
+                    | DataType::Implicit { .. }
                     | DataType::Real { .. }
                     | DataType::Simple {
                         kind: crate::ast::types::SimpleType::String,
                         ..
                     }
-            ) || matches!(&port.data_type, DataType::Implicit { dimensions, .. } if !dimensions.is_empty()))
+            )
     }
 
     /// The SHAPE a call actual may be context-sized for: a plain scalar
@@ -1169,9 +1170,6 @@ impl Simulator {
             }
         }
         match dt {
-            // An omitted formal type can inherit the preceding formal's
-            // type (§13.5.2); an empty placeholder is not a one-bit vector.
-            DataType::Implicit { dimensions, .. } if dimensions.is_empty() => false,
             DataType::IntegerVector { dimensions, .. } | DataType::Implicit { dimensions, .. } => {
                 dimensions.iter().all(|d| match d {
                     PackedDimension::Range { left, right, .. } => {
