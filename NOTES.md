@@ -49,6 +49,9 @@ and unpacked array bounds. Regenerate cached designs and checkpoints.
 - Packed fields of collection elements inside a structure property use the
   declared layout of the element, including fields wider than 64 bits
   (§7.2.1, §7.10, §8.4, §11.5.1).
+- A write to a dynamic array inside an automatic structure updates a whole
+  element even when the call frame also stores a default value for that
+  member (§7.2.1, §7.5, §11.5.1).
 - A hard `dist` constraint can replace soft default weights even when both
   distributions cover exactly the same values. Disabling the hard constraint
   restores the default (§18.5.4, §18.5.14).

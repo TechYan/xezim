@@ -797,13 +797,18 @@ impl Simulator {
                     // member is one leaf (splice the bit); an unpacked array
                     // member is per-element leaves (`s.arr[i]`), so `base` is
                     // not itself a leaf and the phantom-element path below
-                    // still applies.
+                    // still applies. A dynamic member can also have a frame
+                    // entry for its default value. Its indexed elements live
+                    // in the collection, so the write below must store the
+                    // whole element (§7.2.1, §7.5, §11.5.1).
                     if i >= 0
                         && self
                             .local_stack
                             .last()
                             .is_some_and(|f| f.contains_key(base.as_ref()))
                         && !self.frame_name_is_string(&base)
+                        && !(self.has_dynamic_array(&base)
+                            && self.struct_member_coll_of(&base).is_some())
                     {
                         // The frame's value takes the bit in place: a copy
                         // of the whole local for each bit written made a
