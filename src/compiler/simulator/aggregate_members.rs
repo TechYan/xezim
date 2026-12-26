@@ -6739,6 +6739,26 @@ impl Simulator {
         if depth > 8 {
             return;
         }
+        // §7.2.2, §7.10: for a local initialized from a record inside
+        // an instance collection, the receiver's full path also owns the
+        // queue sizes and element cells. A scalar read of each member loses
+        // them. Resolve a side-effect-free source once for the entire copy.
+        if depth == 0
+            && self.struct_colls_possible()
+            && let ExprKind::Ident(h) = &lvalue.kind
+            && h.path.len() == 1
+            && h.path[0].selects.is_empty()
+            && (self.method_local_shadows(&h.path[0].name.name)
+                || !self.chain_may_name_struct_prop(lvalue))
+            && Self::is_struct_elem_ref(rvalue)
+            && self.chain_may_name_struct_prop(rvalue)
+            && !self.struct_coll_members(su).is_empty()
+            && let Some(dst) = self.flat_member_name(lvalue)
+            && let Some(src) = self.class_struct_element_path(rvalue)
+        {
+            self.copy_unpacked_struct(&dst, &src, su);
+            return;
+        }
         let index_expr = |base: &Expression, i: i64| {
             Expression::new(
                 ExprKind::Index {
