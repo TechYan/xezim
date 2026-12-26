@@ -79,3 +79,60 @@ endmodule
         ]
     );
 }
+
+/// §7.8, §12.7.3. Foreach keeps the key type of each field after output binding and a second copy.
+#[test]
+fn signed_and_unsigned_key_types_survive_an_object_property_copy() {
+    let src = r#"
+module top;
+  typedef bit signed [41:0] x_t;
+  typedef bit [8:0] y_t;
+  typedef byte line_t [x_t];
+  typedef struct { line_t row; int col[y_t]; } grid_t;
+  class board;
+    grid_t grid;
+    function void show();
+      foreach(grid.row[x])
+        $display("T|inner %0d %0d %0d",$bits(x),x,grid.row[x]);
+    endfunction
+  endclass
+  function automatic void put(output grid_t g);
+    g.row[-2]=11;
+    g.row[42'h10_0000_0007]=12;
+    g.col[9'h1fc]=13;
+  endfunction
+  initial begin
+    board p=new;
+    board q=new;
+    put(p.grid);
+    foreach(p.grid.row[x])
+      $display("T|outer %0d %0d %0d",$bits(x),x,p.grid.row[x]);
+    foreach(p.grid.col[y])
+      $display("T|col %0d %0d %0d",$bits(y),y,p.grid.col[y]);
+    q.grid=p.grid;
+    p.grid.row.delete();
+    q.show();
+    $display("T|counts %0d %0d",p.grid.row.num(),q.grid.row.num());
+  end
+endmodule
+"#;
+    let result = xezim::simulate(src, 100).unwrap();
+    let mut lines: Vec<_> = result
+        .output
+        .iter()
+        .map(|line| line.message.trim())
+        .collect();
+    // Inspect key types and values independently of iteration order.
+    lines.sort_unstable();
+    assert_eq!(
+        lines,
+        [
+            "T|col 9 508 13",
+            "T|counts 0 2",
+            "T|inner 42 -2 11",
+            "T|inner 42 68719476743 12",
+            "T|outer 42 -2 11",
+            "T|outer 42 68719476743 12",
+        ]
+    );
+}

@@ -248,3 +248,50 @@ endmodule
         );
     }
 }
+
+/// §7.5, §7.8, §7.10, §11.5.1, §25.9. Select elements and a packed bit through the same handle.
+#[test]
+fn distinguish_collection_indices_from_packed_bit_indices_through_a_vif() {
+    let src = r#"
+interface rack_bus;
+  class bin_store;
+    logic [15:0] items[];
+    bit [3:0] pieces[$];
+    int counts[string];
+    bit [7:0] flags;
+  endclass
+  bin_store view=new;
+  function automatic void show();
+    $display("T|out %0d %h %h %0d %0d %h",view.items.size(),view.items[1],view.pieces[0],view.counts.num(),view.counts["tea"],view.flags);
+  endfunction
+endinterface
+class application;
+  virtual rack_bus path;
+  function void work();
+    path.view.items=new[2];
+    path.view.pieces.push_back(0);
+    path.view.items[1]=16'ha53b;
+    path.view.pieces[0]=4'h6;
+    path.view.counts["tea"]=7;
+    path.view.flags[4]=1;
+  endfunction
+endclass
+module top;
+  rack_bus port();
+  initial begin
+    application a=new;
+    a.path=port;
+    a.work();
+    port.show();
+    $finish;
+  end
+endmodule
+"#;
+    let result = xezim::simulate(src, 100).unwrap();
+    let lines: Vec<_> = result
+        .output
+        .iter()
+        .map(|line| line.message.trim())
+        .collect();
+    assert_eq!(lines, ["T|out 2 a53b 6 1 7 10",]);
+}
