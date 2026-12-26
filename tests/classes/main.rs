@@ -976,3 +976,5 @@ mod type_param_return_width;
 mod conditional_handle_element;
 
 mod static_string_shadow;
+
+mod packed_formal_leaf;
