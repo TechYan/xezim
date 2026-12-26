@@ -1221,8 +1221,8 @@ impl Simulator {
     /// True when TWO OR MORE distinct classes declare it (§8.9) — sibling
     /// collisions (the four `uvm_cmdline_*` classes each declaring
     /// `static … settings[$]`) and a derived class that REDECLARES a base's
-    /// static collection (`d::m_q` vs `b::m_q`) alike. Inherited-ONLY access
-    /// (a single declarer) keeps the bare store the runtime relies on.
+    /// static collection (`d::m_q` vs `b::m_q`) alike. Registration also
+    /// accounts for conflicts with local names in subroutine frames.
     pub(super) fn static_coll_name_collides(&self, member: &str) -> bool {
         if self.colliding_static_colls_ready {
             return self.colliding_static_colls.contains(member);

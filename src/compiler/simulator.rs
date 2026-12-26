@@ -353,7 +353,8 @@ thread_local! {}
 // 3275: module helpers read instance signals and streams accept type slice sizes.
 // 3276: class handle assignments ignore widths from outer frames (§23.9).
 // 3277: conditional class handles keep their identity (§11.4.11).
-const METHOD_CACHE_COMPILER_SALT: u64 = 0x6370_6666_3277;
+// 3278: qualify static collection storage shared with a caller's local (§8.9).
+const METHOD_CACHE_COMPILER_SALT: u64 = 0x6370_6666_3278;
 
 /// Rows of `Simulator::elem_struct_memo`: object class -> member -> (the
 /// specialization's value parameters, the struct laid out with them).
@@ -3282,7 +3283,7 @@ pub struct Simulator {
     /// interpreter's hottest path.
     cond_read_union: HashSet<String>,
     cond_read_union_dirty: bool,
-    /// Static-collection bare names declared by two SIBLING classes (§8.9),
+    /// Static-collection names also declared by another class or frame (§8.9),
     /// computed once at startup (`colliding_names` in the static-collection
     /// registration loop). `static_coll_name_collides` used to rescan every
     /// class on every static-collection access.

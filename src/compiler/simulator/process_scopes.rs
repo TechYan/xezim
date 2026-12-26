@@ -786,14 +786,23 @@ impl Simulator {
         module: &ElaboratedModule,
         wanted: &dyn Fn(&str) -> bool,
     ) -> std::collections::HashSet<String> {
+        Self::subroutine_frame_names(module, wanted, false)
+    }
+
+    pub(super) fn subroutine_frame_names(
+        module: &ElaboratedModule,
+        wanted: &dyn Fn(&str) -> bool,
+        include_functions: bool,
+    ) -> std::collections::HashSet<String> {
+        use crate::ast::decl::{ClassMethodKind, FunctionPort};
         let mut out = std::collections::HashSet::new();
-        let mut visit = |td: &crate::ast::decl::TaskDeclaration| {
-            for p in &td.ports {
+        let mut visit = |ports: &[FunctionPort], body: &[Statement]| {
+            for p in ports {
                 if wanted(&p.name.name) {
                     out.insert(p.name.name.clone());
                 }
             }
-            for s in td.items.iter() {
+            for s in body {
                 Self::for_each_decl_name(s, &mut |n, _| {
                     if wanted(n) {
                         out.insert(n.to_string());
@@ -802,7 +811,12 @@ impl Simulator {
             }
         };
         for td in module.tasks.values() {
-            visit(td);
+            visit(&td.ports, &td.items);
+        }
+        if include_functions {
+            for fd in module.functions.values() {
+                visit(&fd.ports, &fd.items);
+            }
         }
         let mut seen: HashSet<usize> = HashSet::default();
         for cd in module.classes.values() {
@@ -810,8 +824,12 @@ impl Simulator {
                 continue;
             }
             for m in cd.methods.values() {
-                if let crate::ast::decl::ClassMethodKind::Task(td) = &m.kind {
-                    visit(td);
+                match &m.kind {
+                    ClassMethodKind::Task(td) => visit(&td.ports, &td.items),
+                    ClassMethodKind::Function(fd) if include_functions => {
+                        visit(&fd.ports, &fd.items)
+                    }
+                    _ => {}
                 }
             }
         }

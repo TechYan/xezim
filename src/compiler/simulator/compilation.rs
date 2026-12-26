@@ -639,6 +639,17 @@ impl Simulator {
                 colliding_names.insert(nm.to_string());
             }
         }
+        // §8.9, §23.9: a caller can have a local or formal with the
+        // same name. Its frame temporarily replaces the bare collection
+        // metadata. Give these static members their declaring class's
+        // store too, so foreach/first and indexed accesses see one array.
+        if !name_counts.is_empty() {
+            colliding_names.extend(Self::subroutine_frame_names(
+                &self.module,
+                &|name| name_counts.contains_key(name),
+                true,
+            ));
+        }
         self.colliding_static_colls = colliding_names.iter().cloned().collect();
         self.colliding_static_colls_ready = true;
         let mut static_cols = Vec::new();

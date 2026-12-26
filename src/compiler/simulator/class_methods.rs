@@ -2062,6 +2062,28 @@ impl Simulator {
         }
         let mut signals: Vec<String> = Vec::new();
         self.string_signals_removed.push(Vec::new());
+        let props = found_string_props.unwrap_or_else(|| self.class_string_props_of(cname));
+        // §6.21, §8.9: a caller's string does not type a static member
+        // of the callee. Otherwise an integral assignment loses NUL bytes
+        // (§6.16) and an associative subscript can become a byte select.
+        // The frame's removal log restores the caller's flags on return.
+        let mut hidden = Vec::new();
+        let mut class = Some(cname);
+        while let Some(cd) = class.and_then(|name| self.module.classes.get(name)) {
+            for name in &cd.static_properties {
+                if self.string_signals.contains(name)
+                    && !props.contains(name)
+                    && !ports.iter().any(|p| p.name.name == *name)
+                    && string_ret != Some(name.as_str())
+                {
+                    hidden.push(name.clone());
+                }
+            }
+            class = cd.extends.as_deref();
+        }
+        for name in hidden {
+            self.forget_string_flag(&name);
+        }
         // A formal's string-ness must resolve a TYPE PARAMETER bound to
         // `string` (e.g. `uvm_pool#(string,..)::first(ref KEY key)`), or a
         // multi-byte string key written through the formal is sized by the
@@ -2091,7 +2113,6 @@ impl Simulator {
                 }
             }
         }
-        let props = found_string_props.unwrap_or_else(|| self.class_string_props_of(cname));
         let mut prop_mask: u64 = 0;
         let mut prop_more: Vec<usize> = Vec::new();
         for (i, sp) in props.iter().enumerate() {
