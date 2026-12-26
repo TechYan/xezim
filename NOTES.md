@@ -19,6 +19,28 @@ in [docs/user-guide.md](docs/user-guide.md); building and contributing are in
 
 **Correctness**
 
+- Clocking blocks remember a pulse that ends before the Observed region.
+  A second clocking event after a Reactive write refreshes `input #0` while
+  preserving the `#1step` sample. A new wait no longer repeats the same
+  event (§14.4, §14.13).
+- An explicit `input` starts a new scalar formal after a vector. Class
+  methods declared with a packed range alone retain the result width and
+  signedness (§13.4.1, §13.5.2).
+- A `ref` formal declared with a typedef for a queue of structures now
+  updates the caller's queue (§6.18, §13.5.2).
+- Queue members of automatic structures keep their bounds through argument
+  passing, element reads and repeated calls. Array returns preserve ragged
+  rows, including empty rows. A queue of arrays accepts a row from an
+  object's array property (§6.21, §7.2.2, §7.6, §7.10). Regenerate older
+  checkpoints before resuming a simulation.
+- A virtual interface can share its name with the target instance. Class
+  statics resolve independently of caller locals, and conditional expressions
+  preserve class handles (§8.9, §11.4.11, §25.9).
+- A `return` exits nested loops. Packed fields keep their declared layout
+  inside unpacked arguments. Procedural overrides can read a static task
+  input after the task returns (§7.2.1, §10.6, §12.8).
+- Driven implicit nets used as clocks no longer produce an undriven-net
+  warning (§6.10).
 - Class array writes ignore invalid indices and preserve dynamic array
   lengths. Unpacked structures support computed indices and wide associative
   keys (§7.4.5, §7.4.6, §7.8.4).
