@@ -304,3 +304,5 @@ mod fixed_subarray_bits;
 mod record_output_members;
 
 mod fixed_subarray_static;
+
+mod class_associative_fixed_rows;
