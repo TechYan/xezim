@@ -3523,10 +3523,12 @@ impl Simulator {
                 Some(s) => s,
                 None => formal_suffixes.clone(),
             };
-            // The candidate is the actual's storage only if every element
-            // is there; a same-spelled name in another scope, or a partial
-            // overlap, is not.
-            let present = actual_suffixes.iter().all(|sfx| {
+            // §7.8.6, §13.5.1: a fixed row under an associative key can
+            // be sparse or absent. Its declaration supplies the missing
+            // elements without inserting the key. Other candidates need
+            // all their cells to rule out a partial name overlap.
+            let missing = self.assoc_row_missing_value(&base);
+            let present = missing.is_some() || actual_suffixes.iter().all(|sfx| {
                 let name = format!("{base}{sfx}");
                 self.get_signal_value_by_name(&name).is_some()
                     || elem_su.as_ref().is_some_and(|su| {
@@ -3570,6 +3572,7 @@ impl Simulator {
                     Some(d) => d.clone(),
                     None => self
                         .get_signal_value_by_name(&format!("{base}{a_sfx}"))
+                        .or_else(|| missing.clone())
                         .unwrap_or_else(|| Value::new(w)),
                 };
                 self.sig_insert(dst, v.resize(w));
@@ -3631,6 +3634,14 @@ impl Simulator {
                 out.push(name);
             }
         };
+        // The selector has already been frozen by bind_selected_array_arg.
+        // Use the same object key as a whole-row assignment (§7.6, §8.4).
+        if self.has_coll_rows
+            && self.is_fixed_row_select(e)
+            && let Some((row, _, _)) = self.nd_array_operand(e)
+        {
+            push(&mut out, Some(row));
+        }
         if let ExprKind::MemberAccess(bx) = &e.kind {
             // A member of a selected element: `ops[i].taken`, `c.ops[i].taken`.
             for base in self.selected_actual_bases(&bx.expr) {
@@ -3674,6 +3685,10 @@ impl Simulator {
                 let descending = match self.unpacked_decl_dims_of(root) {
                     Some(decl) if decl.len() == shape.dims.len() => {
                         decl[depth..].iter().map(|&(l, r)| l > r).collect()
+                    }
+                    // An associative key contributes no declared bounds.
+                    Some(decl) if depth == 1 && decl.len() == rank => {
+                        decl.iter().map(|&(l, r)| l > r).collect()
                     }
                     _ => vec![false; rank],
                 };
@@ -4009,20 +4024,7 @@ impl Simulator {
                 Some((row, suffixes, true))
             }
             ExprKind::Index { expr, index } => {
-                let name: String = match &expr.kind {
-                    ExprKind::Ident(h) if h.path.iter().all(|s| s.selects.is_empty()) => {
-                        let n = self.resolve_hier_name(h).into_owned();
-                        if let Some(store) = self.class_nd_store(expr, &n) {
-                            store
-                        } else if self.has_array_2d_or_nd(&n) || self.is_associative_array(&n) {
-                            n
-                        } else {
-                            return None;
-                        }
-                    }
-                    ExprKind::MemberAccess(_bx_member_access10) => { self.class_nd_store(expr, "")? },
-                    _ => return None,
-                };
+                let name = self.fixed_row_parent(expr)?;
                 // §7.6, §7.8: the selected key names a fixed row in
                 // declaration order, including under an object property.
                 if self.is_associative_array(&name) {
@@ -4067,6 +4069,21 @@ impl Simulator {
                     true,
                 ))
             }
+            _ => None,
+        }
+    }
+
+    /// Resolve a fixed row's storage before evaluating its index. A
+    /// method's unqualified property uses the instance store (§8.4).
+    pub(super) fn fixed_row_parent(&mut self, expr: &Expression) -> Option<String> {
+        match &expr.kind {
+            ExprKind::Ident(h) if h.path.iter().all(|s| s.selects.is_empty()) => {
+                let n = self.resolve_hier_name(h).into_owned();
+                self.class_nd_store(expr, &n).or_else(|| {
+                    (self.has_array_2d_or_nd(&n) || self.is_associative_array(&n)).then_some(n)
+                })
+            }
+            ExprKind::MemberAccess(_) => self.class_nd_store(expr, ""),
             _ => None,
         }
     }

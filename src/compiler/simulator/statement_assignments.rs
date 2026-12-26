@@ -2841,6 +2841,37 @@ impl Simulator {
             self.settle_after_proc_write();
             return;
         }
+        // §7.6, §7.8, §13.4.1: pair a returned array with the declared
+        // positions of a keyed row before a scalar element store takes it.
+        // Snapshot first: evaluating the key may itself invoke a function.
+        if self.has_coll_rows
+            && matches!(rvalue.kind, ExprKind::Call(_))
+            && let ExprKind::Index { expr, index } = &lvalue.kind
+            && Self::operand_chain_effect_free(expr)
+            && let Some(name) = self.fixed_row_parent(expr)
+            && self.is_associative_array(&name)
+            && let Some((dims, desc)) = self.coll_fixed_row_dims(&name)
+            && let Some(src) = self.ret_collection_operand(rvalue)
+        {
+            let suffixes = Self::fixed_row_suffixes(&dims, &desc);
+            let values: Option<Vec<_>> = src
+                .filter(|src| self.get_queue_size(src) == suffixes.len() as u64)
+                .and_then(|src| {
+                    (0..suffixes.len())
+                        .map(|pos| self.get_signal_value_by_name(&format!("{src}[{pos}]")))
+                        .collect()
+                });
+            if let Some(key) = self.eval_assoc_key(&name, index)
+                && let Some(values) = values
+            {
+                let row = format!("{name}[{}]", key.to_canon_string());
+                for (suffix, value) in suffixes.iter().zip(values) {
+                    self.write_pattern_leaf(&format!("{row}{suffix}"), value);
+                }
+            }
+            self.settle_after_proc_write();
+            return;
+        }
         if self.assign_class_scalar_row(lvalue, rvalue) {
             self.settle_after_proc_write();
             return;
