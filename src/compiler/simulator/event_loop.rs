@@ -2785,21 +2785,6 @@ impl Simulator {
         // value (`#1step` input skew).
         let _t_cb = profile_timing.then(std::time::Instant::now);
         self.tick_clocking_blocks();
-        // §14.13: deliver `@(cb.sig)` events for samples just published. The
-        // publish happens after this slot's edge pass, so run one more. An
-        // edge-skew drive made there (§14.3) needs the same pass, after its
-        // combinational fan-out settles.
-        let edge_drove = std::mem::take(&mut self.clocking_edge_drive_dirty);
-        if edge_drove && self.dirty_any {
-            self.settle_combinatorial();
-        }
-        if self.clocking_mirror_dirty || edge_drove {
-            self.clocking_mirror_dirty = false;
-            self.edge_dispatch_phase = "clocking-mirror";
-            self.check_edges();
-            self.edge_dispatch_phase = "active";
-            let _ = self.drain_edge_cascade(cascade_limit);
-        }
         // §14.13: now that this edge's NBA updates have committed and the
         // clocking input snapshots are refreshed, resume the clocking-event
         // waiters (`@(cb)` / `##N`) that fired this slot — in the Reactive
@@ -2884,6 +2869,10 @@ impl Simulator {
                     accum.t_edges += t.elapsed().as_nanos() as u64;
                 }
                 let _t_lc = profile_timing.then(std::time::Instant::now);
+                // §14.4, §14.13: a Reactive write can cause a second clock
+                // edge in this slot. Refresh #0 inputs and consume the edge
+                // before a resumed @(cb) can re-arm on it indefinitely.
+                self.tick_clocking_blocks();
                 self.mature_deferred_observed_if_ready();
                 if self.finished {
                     return;

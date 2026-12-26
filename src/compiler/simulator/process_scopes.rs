@@ -8202,6 +8202,9 @@ impl Simulator {
     /// `check_edges`, which additionally drains the §9.2 re-triggers
     /// produced by blocking writes during edge-block execution.
     pub(super) fn check_edges_pass(&mut self) {
+        if !self.clocking_tick_cache.is_empty() {
+            self.observe_clocking_edges();
+        }
         // Time-0 init detect is special (initial values set via non-hot paths
         // vs uninitialized prev → everything "fires"). Run it as a full scan
         // and reset the dirty accumulator so steady-state (time>0) starts clean.

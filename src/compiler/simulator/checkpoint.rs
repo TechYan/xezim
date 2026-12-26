@@ -111,7 +111,8 @@ use serde::ser::{SerializeSeq, Serializer};
 // §23.8: process bytecode stores the scope of hierarchical function calls.
 // 0x5d adds the sparse INTERCONNECT rise delays.
 // 0x5e adds the saved queue marker to QueueLocalSave (§6.21, §7.10).
-const MAGIC: &[u8; 8] = b"XZCKPT\x00\x5e";
+// 0x5f retains edges pending Observed sampling in ClockingTick (§14.13).
+const MAGIC: &[u8; 8] = b"XZCKPT\x00\x5f";
 
 #[derive(Default)]
 struct Session {

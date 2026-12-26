@@ -968,18 +968,6 @@ impl Simulator {
         // §16.5.1: the assertions tick in the slot of an edge a routine makes.
         self.vpi_observed();
         self.tick_clocking_blocks();
-        let edge_drove = std::mem::take(&mut self.clocking_edge_drive_dirty);
-        if edge_drove && self.dirty_any {
-            self.settle_combinatorial();
-        }
-        if self.clocking_mirror_dirty || edge_drove {
-            self.clocking_mirror_dirty = false;
-            let saved = self.edge_dispatch_phase;
-            self.edge_dispatch_phase = "clocking-mirror";
-            self.check_edges();
-            self.edge_dispatch_phase = saved;
-            let _ = self.drain_edge_cascade(self.cascade_limit);
-        }
         // §4.5: the Observed region, where the slot's `#0` reports mature,
         // comes before the Reactive one. In the delta a slot-end callback
         // opened they mature once its Active region set is empty, before a

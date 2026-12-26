@@ -1903,9 +1903,17 @@ pub(super) type ClockingBoundExpr = (Expression, Vec<(String, String)>);
 
 pub(super) type ClockingEdgeDrive = (String, Value, EdgeKind, u64, Option<Expression>);
 
-/// One clocking block's per-tick poll state: its clock resolved to a
-/// signal-table id once (None: fall back to the by-name read), the edge it
-/// advances on, and the level seen on the previous tick.
+/// §14.3, §14.13: edges seen since the last Observed sampling pass.
+/// An output skew can use the opposite edge from the clocking block.
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+pub(super) struct ClockingEdges {
+    pub(super) changed: bool,
+    pub(super) rising: bool,
+    pub(super) falling: bool,
+}
+
+/// One clocking block's clock resolved to a signal-table id once (None:
+/// fall back to the by-name read), its edge and last observed level.
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct ClockingTick {
     pub(super) cb: String,
@@ -1913,6 +1921,7 @@ pub(super) struct ClockingTick {
     pub(super) id: Option<usize>,
     pub(super) edge: EdgeKind,
     pub(super) prev: u8,
+    pub(super) pending: ClockingEdges,
 }
 
 /// A callee's rename frames held aside while its actuals are evaluated

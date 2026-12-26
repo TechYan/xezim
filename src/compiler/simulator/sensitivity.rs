@@ -6454,6 +6454,9 @@ impl Simulator {
         let Some(ent) = self.clocking_tick_cache.iter().find(|t| t.cb == key) else {
             return false;
         };
+        if ent.pending.contains(ent.edge) {
+            return true;
+        }
         let cur = match ent.id {
             Some(id) => self.signal_table[id]
                 .to_u64()

@@ -4,15 +4,40 @@ use super::*;
 #[allow(unused_imports)]
 use crate::{log_eprintln as eprintln, log_println as println};
 
-impl Simulator {
+impl ClockingTick {
     /// §9.4.2, Table 9-2: edges use the clock's least significant bit,
     /// including transitions to and from X/Z. An unqualified event observes
     /// either change between the four scalar states.
-    fn clocking_transition(edge: EdgeKind, prev: u8, cur: u8) -> bool {
+    fn observe_level(&mut self, cur: u8) {
+        let prev = self.prev;
+        if prev != cur {
+            self.pending.changed = true;
+            self.pending.rising |= prev == 0 || (prev >= 2 && cur == 1);
+            self.pending.falling |= prev == 1 || (prev >= 2 && cur == 0);
+            self.prev = cur;
+        }
+    }
+}
+
+impl ClockingEdges {
+    pub(super) fn contains(&self, edge: EdgeKind) -> bool {
         match edge {
-            EdgeKind::Posedge => (prev == 0 && cur != 0) || (prev >= 2 && cur == 1),
-            EdgeKind::Negedge => (prev == 1 && cur != 1) || (prev >= 2 && cur == 0),
-            _ => prev != cur,
+            EdgeKind::Posedge => self.rising,
+            EdgeKind::Negedge => self.falling,
+            _ => self.changed,
+        }
+    }
+}
+
+impl Simulator {
+    /// §4.4, §14.13: several Active/NBA iterations can precede a single
+    /// Observed pass. A pulse can return to the old level in that time.
+    /// Remember the transitions now and sample the settled inputs later.
+    pub(super) fn observe_clocking_edges(&mut self) {
+        for ent in &mut self.clocking_tick_cache {
+            if let Some(id) = ent.id {
+                ent.observe_level(Self::clocking_level(&self.signal_table[id]));
+            }
         }
     }
 
@@ -457,15 +482,14 @@ impl Simulator {
     /// block's clock. Of the drives of `cb` waiting for this transition, only
     /// the last one issued on each output is applied (§14.16.2), so an earlier
     /// value never reaches the net.
-    fn mature_edge_skew_drives(&mut self, cb: &str, prev: u8, cur: u8) {
+    fn mature_edge_skew_drives(&mut self, cb: &str, edges: &ClockingEdges) {
         let Some(pend) = self.clocking_edge_out_pending.remove(cb) else {
             return;
         };
         let mut keep = Vec::new();
         let mut due: Vec<(String, Value, u64, Option<Expression>)> = Vec::new();
         for (net, val, edge, delay, target) in pend {
-            let hit = Self::clocking_transition(edge, prev, cur);
-            if !hit {
+            if !edges.contains(edge) {
                 keep.push((net, val, edge, delay, target));
                 continue;
             }
@@ -670,11 +694,23 @@ impl Simulator {
 
     #[inline]
     pub(super) fn tick_clocking_blocks(&mut self) {
-        // Idle: the body below would return at once.
-        if self.clocking_meta.is_empty() {
-            return;
+        if !self.clocking_meta.is_empty() {
+            self.tick_clocking_blocks_slow();
         }
-        self.tick_clocking_blocks_slow()
+        // §14.13: publish @(cb.sig) for the samples just taken. An edge-skew
+        // drive (§14.3) needs the same pass after its fan-out settles.
+        let edge_drove = std::mem::take(&mut self.clocking_edge_drive_dirty);
+        if edge_drove && self.dirty_any {
+            self.settle_combinatorial();
+        }
+        if self.clocking_mirror_dirty || edge_drove {
+            self.clocking_mirror_dirty = false;
+            let saved = self.edge_dispatch_phase;
+            self.edge_dispatch_phase = "clocking-mirror";
+            self.check_edges();
+            self.edge_dispatch_phase = saved;
+            let _ = self.drain_edge_cascade(self.cascade_limit);
+        }
     }
 
     #[inline(never)]
@@ -707,6 +743,7 @@ impl Simulator {
                         id,
                         edge,
                         prev,
+                        pending: ClockingEdges::default(),
                     }
                 })
                 .collect();
@@ -720,15 +757,14 @@ impl Simulator {
                     .map(|v| Self::clocking_level(&v))
                     .unwrap_or(2),
             };
-            let prev = ent.prev;
-            ent.prev = cur;
-            if !self.clocking_edge_out_pending.is_empty() && prev != cur {
-                self.mature_edge_skew_drives(&ent.cb, prev, cur);
+            ent.observe_level(cur);
+            let edges = std::mem::take(&mut ent.pending);
+            if !self.clocking_edge_out_pending.is_empty() && edges.changed {
+                self.mature_edge_skew_drives(&ent.cb, &edges);
             }
             // §14.3: advance on the block's declared clock edge (posedge by
             // default; negedge / any-edge when so declared).
-            let fired = Self::clocking_transition(ent.edge, prev, cur);
-            if !fired {
+            if !edges.contains(ent.edge) {
                 continue;
             }
             let cb = ent.cb.clone();
