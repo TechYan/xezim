@@ -4014,24 +4014,8 @@ impl Simulator {
                         let n = self.resolve_hier_name(h).into_owned();
                         if let Some(store) = self.class_nd_store(expr, &n) {
                             store
-                        } else if self.has_array_2d_or_nd(&n) {
+                        } else if self.has_array_2d_or_nd(&n) || self.is_associative_array(&n) {
                             n
-                        } else if self.is_associative_array(&n)
-                            && let Some((dims, desc)) = self.coll_fixed_row_dims(&n)
-                        {
-                            // §7.8, §7.6: an element of an associative array
-                            // of fixed-size arrays (`aa["k"]` of `int
-                            // aa[string][2]`) is a row, in declared order.
-                            let kv = self.eval_expr(index);
-                            if kv.has_xz() {
-                                return None;
-                            }
-                            let key = self.assoc_key_str(&n, &kv);
-                            return Some((
-                                format!("{n}[{key}]"),
-                                Self::fixed_row_suffixes(&dims, &desc),
-                                true,
-                            ));
                         } else {
                             return None;
                         }
@@ -4039,6 +4023,21 @@ impl Simulator {
                     ExprKind::MemberAccess(_bx_member_access10) => { self.class_nd_store(expr, "")? },
                     _ => return None,
                 };
+                // §7.6, §7.8: the selected key names a fixed row in
+                // declaration order, including under an object property.
+                if self.is_associative_array(&name) {
+                    let (dims, desc) = self.coll_fixed_row_dims(&name)?;
+                    let kv = self.eval_expr(index);
+                    if kv.has_xz() {
+                        return None;
+                    }
+                    let key = self.assoc_key_str(&name, &kv);
+                    return Some((
+                        format!("{name}[{key}]"),
+                        Self::fixed_row_suffixes(&dims, &desc),
+                        true,
+                    ));
+                }
                 let rest: Vec<(i64, i64)> =
                     if let Some((a, b, _)) = self.array_2d_opt(&*name) {
                         vec![a, b]
@@ -4084,8 +4083,9 @@ impl Simulator {
                 .then(|| self.instance_assoc_member(bare))
                 .flatten()
         })?;
-        (self.has_array_2d_or_nd(&store) && !self.has_dynamic_array(&store))
-            .then_some(store)
+        ((self.has_array_2d_or_nd(&store) && !self.has_dynamic_array(&store))
+            || (self.is_associative_array(&store) && self.coll_fixed_row_dims(&store).is_some()))
+        .then_some(store)
     }
 
     /// Whether a single index selects a fixed unpacked row (§7.6)
@@ -4110,6 +4110,7 @@ impl Simulator {
         }
         let name = self.resolve_hier_name(h);
         self.has_array_2d_or_nd(name.as_ref())
+            || (self.is_associative_array(&name) && self.coll_fixed_row_dims(&name).is_some())
     }
 
     /// `w = v` / `r = v[1]` / `v[1] = r` over multi-dimensional unpacked

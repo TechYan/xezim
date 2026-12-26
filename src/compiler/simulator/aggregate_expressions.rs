@@ -7221,6 +7221,20 @@ impl Simulator {
         {
             aname = Some(std::borrow::Cow::Owned(nm));
         }
+        // §7.8, §20.7: an associative property has no fixed array
+        // entry. Its row still has declared bounds at every key.
+        if self.has_coll_rows
+            && !self.no_class_objects()
+            && aname
+                .as_deref()
+                .is_none_or(|n| !self.has_fixed_array_dims(n) && self.coll_shape_of(n).is_none())
+            && Self::cond_expr_is_effect_free(arg, false)
+            && let Some(store) = self.expr_assoc_name(arg)
+            && self.is_associative_array(&store)
+            && self.coll_fixed_row_dims(&store).is_some()
+        {
+            return Some(std::borrow::Cow::Owned(store));
+        }
         aname
     }
 
@@ -7456,9 +7470,18 @@ impl Simulator {
         // §20.7: collection shapes normalize bounds for index checks.
         // The declared range supplies the direction for the query.
         let (left, right) = self
-            .unpacked_decl_dims_opt(name)
-            .and_then(|bounds| bounds.get(index))
-            .copied()
+            .unpacked_decl_dims_of(name)
+            .and_then(|bounds| {
+                // Only the fixed row can have declared bounds when
+                // the outermost dimension is associative.
+                let omitted = self.coll_shape_of(name).is_some_and(|shape| {
+                    shape.dims.len() == bounds.len() + 1
+                        && matches!(shape.dims.first(), Some(Dim::Assoc(_)))
+                });
+                bounds
+                    .get(index.checked_sub(usize::from(omitted))?)
+                    .copied()
+            })
             .filter(|&(left, right)| (left.min(right), left.max(right)) == (lo, hi))
             .unwrap_or((lo, hi));
         let result = match sn {

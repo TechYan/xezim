@@ -2785,7 +2785,10 @@ impl Simulator {
             self.settle_after_proc_write();
             return;
         }
-        let row_source = self.has_any_arrays_2d_or_nd()
+        // A fixed row beneath an associative key has a collection
+        // shape, but need not have a two-dimensional signal table.
+        // Freeze a side-effecting key before probing the source.
+        let row_source = (self.has_any_arrays_2d_or_nd() || self.has_coll_rows)
             && self.is_fixed_row_select(rvalue);
         let frozen_rhs = if row_source && Self::is_effect_select_read(rvalue) {
             self.rewrite_lvalue_index_side_effects(rvalue)

@@ -173,7 +173,7 @@ impl Simulator {
     /// the object's indexed leaf cells, including under a queue or dynamic
     /// outer dimension. Snapshot the RHS before changing any destination.
     pub(super) fn assign_class_scalar_row(&mut self, lhs: &Expression, rhs: &Expression) -> bool {
-        if !self.has_any_arrays_2d() || self.no_class_objects() {
+        if self.no_class_objects() || !(self.has_any_arrays_2d() || self.has_coll_rows) {
             return false;
         }
         if !matches!(&lhs.kind, ExprKind::Index { .. })
@@ -191,6 +191,16 @@ impl Simulator {
         let is_static = self.is_static_class_array(&name);
         if Self::class_storage_owner(&name).is_none() && !is_static {
             return false;
+        }
+        // §7.6, §7.8: a class associative array of fixed rows has no
+        // two-dimensional signal table. Take a snapshot of the source
+        // row before a scalar element store can consume the assignment.
+        if self.is_associative_array(&name) {
+            let pattern = matches!(
+                self.unpacked_pattern(rhs).kind,
+                ExprKind::AssignmentPattern(_) | ExprKind::Concatenation(_)
+            );
+            return self.assign_coll_fixed_row(&name, &[index], rhs, pattern);
         }
         let Some((outer, inner, width)) = self.array_2d_opt(&name) else {
             return false;
@@ -8538,6 +8548,8 @@ impl Simulator {
             .collect::<Option<_>>()?;
         let descending = match self.unpacked_decl_dims_of(name) {
             Some(d) if d.len() == shape.dims.len() => d[1..].iter().map(|&(l, r)| l > r).collect(),
+            // Associative keys have no bounds. Only the row is recorded.
+            Some(d) if d.len() == dims.len() => d.iter().map(|&(l, r)| l > r).collect(),
             _ => vec![false; dims.len()],
         };
         Some((dims, descending))
@@ -8708,7 +8720,13 @@ impl Simulator {
         {
             return false;
         }
-        let Some(dt) = self.module.var_decl_types.get(name).cloned() else {
+        let Some(dt) = self
+            .module
+            .var_decl_types
+            .get(name)
+            .or_else(|| self.class_member_coll_type(name))
+            .cloned()
+        else {
             return false;
         };
         let assoc = self.is_associative_array(name);
@@ -8796,7 +8814,12 @@ impl Simulator {
             return None;
         }
         self.coll_fixed_row_dims(coll)?;
-        let leaf = self.leaf_elem_type(self.module.var_decl_types.get(coll)?);
+        let dt = self
+            .module
+            .var_decl_types
+            .get(coll)
+            .or_else(|| self.class_member_coll_type(coll))?;
+        let leaf = self.leaf_elem_type(dt);
         if matches!(self.resolve_dt(&leaf), DataType::Real { .. }) {
             return Some(Value::from_f64(0.0));
         }
