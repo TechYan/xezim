@@ -994,3 +994,5 @@ mod aliased_class_property;
 mod output_record_shadow;
 
 mod indexed_handle_struct_queue;
+
+mod returned_record_actual;
