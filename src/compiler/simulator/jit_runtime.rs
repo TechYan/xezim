@@ -926,11 +926,14 @@ impl Simulator {
                 (self.active_sva_site.is_some() && Self::cond_expr_is_effect_free(expr, false))
                     .then(|| self.eval_expr(expr).width)
              },
-            ExprKind::RangeSelect(_bx_range_select) => {
+            ExprKind::RangeSelect(range) => {
                 // §11.6.1: a select of a formal or local has a declared
                 // width even though its base has no entry in the signal table.
                 if let Some((width, _)) = self.frame_select_width(expr) {
                     return Some(width);
+                }
+                if let Some(w) = self.packed_member_range_width(range) {
+                    return Some(w);
                 }
                 // §11.4.2: a read through a side-effect select is sized by a
                 // copy that runs none (`member_read_width_probe`).
@@ -1375,6 +1378,35 @@ impl Simulator {
             dt, &self.module.typedef_types,
         );
         Some((*range, width, two_state))
+    }
+
+    /// §11.5.1, §11.6.1: the unchosen arm of a conditional still determines
+    /// the size of an unbased literal. For a slice of a packed field, use
+    /// its declared element stride without evaluating the receiver or index.
+    fn packed_member_range_width(&self, s: &crate::ast::expr::RangeSelectData) -> Option<u32> {
+        if !matches!(&s.expr.kind, ExprKind::MemberAccess(_))
+            && !matches!(&s.expr.kind, ExprKind::Ident(h) if h.path.len() > 1)
+        {
+            return None;
+        }
+        let (dt, 0) = self.expr_declared_dt_ref(&s.expr)? else {
+            return None;
+        };
+        let width = self.struct_member_declared_width(&s.expr)?;
+        let dims = self.packed_select_dims(dt, width)?;
+        let &(l, r) = dims.first()?;
+        let elements = u32::try_from(l.abs_diff(r).checked_add(1)?).ok()?;
+        let bound =
+            |e| super::elaborate::const_eval_i64_with_params(e, Some(&self.module.parameters));
+        let n = match s.kind {
+            RangeKind::Constant => bound(&s.left)?.abs_diff(bound(&s.right)?).checked_add(1)?,
+            RangeKind::IndexedUp | RangeKind::IndexedDown => {
+                u64::try_from(bound(&s.right)?).ok()?
+            }
+        };
+        (width / elements)
+            .checked_mul(u32::try_from(n).ok()?)
+            .filter(|&w| w > 0)
     }
 
     /// Declared bit width of a scalar struct-member expression (e.g.
