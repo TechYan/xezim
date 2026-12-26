@@ -1180,14 +1180,7 @@ impl Simulator {
         // Capture the callee's queue formals now; the caller's shadowed
         // storage is restored below, and only then is the writeback
         // applied — see `stage_queue_param`.
-        let mut staged_wb: Vec<(String, String)> = Vec::new();
-        for (param, caller) in &queue_writebacks {
-            if caller.is_empty() || param == caller {
-                continue;
-            }
-            let tmp = self.stage_queue_param(param);
-            staged_wb.push((tmp, caller.clone()));
-        }
+        let staged_wb = self.stage_collection_writebacks(&queue_writebacks);
         // An assoc formal's per-call key (`@p#0`) is itself torn down by the
         // restore below, so its element data is staged onto a temp key while
         // the storage is still live (mirroring ``stage_queue_param``); fixed-
@@ -1282,10 +1275,7 @@ impl Simulator {
         self.purge_array_formals(&staged_arrays);
         self.purge_array_formals(&array_writebacks);
         self.purge_array_formals(&array_inputs);
-        for (tmp, caller) in staged_wb {
-            self.writeback_queue_param(&tmp, &caller);
-            self.drop_staged_queue(&tmp);
-        }
+        self.apply_collection_writebacks(staged_wb);
         for saved in formal_metadata.into_iter().rev() {
             self.restore_formal_metadata(saved);
         }
@@ -1498,14 +1488,7 @@ impl Simulator {
                 self.vif_bind_actual(&actual, &bound);
             }
         }
-        let mut staged_wb: Vec<(String, String)> = Vec::new();
-        for (param, caller) in &c.queue_writebacks.clone() {
-            if caller.is_empty() || param == caller {
-                continue;
-            }
-            let tmp = self.stage_queue_param(param);
-            staged_wb.push((tmp, caller.clone()));
-        }
+        let staged_wb = self.stage_collection_writebacks(&c.queue_writebacks);
         // Assoc / fixed-array formals copy element-wise, but the copy must be
         // APPLIED only after the caller's shadowed storage is restored below:
         // if the callee declares a local with the same bare name as the
@@ -1555,10 +1538,7 @@ impl Simulator {
             }
             self.purge_array_formal(param_name);
         }
-        for (tmp, caller) in staged_wb {
-            self.writeback_queue_param(&tmp, &caller);
-            self.drop_staged_queue(&tmp);
-        }
+        self.apply_collection_writebacks(staged_wb);
         for saved in c.formal_metadata.into_iter().rev() {
             self.restore_formal_metadata(saved);
         }

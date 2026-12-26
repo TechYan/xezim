@@ -4157,10 +4157,11 @@ pub struct Simulator {
     local_coll_shapes: HashMap<String, CollShape>,
     /// Declared associative tails of dynamic roots and their scoped rows.
     dynamic_assoc_dims: HashMap<String, Vec<crate::ast::types::UnpackedDimension>>,
-    /// `(callee member, caller member)` collection copy-backs of the dynamic
-    /// members of an output/inout/ref struct formal, drained into the call's
-    /// queue writebacks (see `bind_unpacked_struct_formal`).
+    /// Structure members waiting to be installed once every actual is bound.
     pending_struct_coll_in: Vec<(String, StructCollKind, DataType, bool, Option<String>)>,
+    /// Collection copy-backs of an output/inout/ref struct formal.
+    /// Each pair names the callee and caller members. The call stages
+    /// them by collection kind before restoring the caller's storage.
     pending_struct_coll_wb: Vec<(String, String)>,
     /// The staged dynamic members of a struct a `return` handed back (see
     /// `stage_ret_struct_colls`), for the caller's assignment to copy.

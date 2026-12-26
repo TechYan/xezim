@@ -4315,14 +4315,7 @@ impl Simulator {
                 self.this_stack.pop();
                 // Capture the callee's formals, restore the caller's
                 // shadowed storage, then apply — see `stage_queue_param`.
-                let mut staged_wb: Vec<(String, String)> = Vec::new();
-                for (param, caller) in &queue_writebacks {
-                    if caller.is_empty() || param == caller {
-                        continue;
-                    }
-                    let tmp = self.stage_queue_param(param);
-                    staged_wb.push((tmp, caller.clone()));
-                }
+                let staged_wb = self.stage_collection_writebacks(&queue_writebacks);
                 // An assoc OUTPUT formal's per-call key is torn down by the
                 // restore below, so stage its element data onto a temp key
                 // now; the writeback applies after the restore (the caller's
@@ -4336,10 +4329,7 @@ impl Simulator {
                 );
                 let staged_arrays = self.stage_array_writebacks(&array_writebacks);
                 self.pop_and_restore_queue_frame();
-                for (tmp, caller) in staged_wb {
-                    self.writeback_queue_param(&tmp, &caller);
-                    self.drop_staged_queue(&tmp);
-                }
+                self.apply_collection_writebacks(staged_wb);
                 // The caller's shadowed storage is now restored — apply the
                 // deferred assoc writebacks (from staged temp keys).
                 self.apply_assoc_writebacks(assoc_wb);

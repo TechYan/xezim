@@ -4,6 +4,14 @@ use super::*;
 #[allow(unused_imports)]
 use crate::{log_eprintln as eprintln, log_println as println};
 
+/// Collection fields and queue formals have to survive restoration of
+/// the caller's frame, including a same-named local in the callee.
+#[derive(Default)]
+pub(super) struct StagedCollectionWritebacks {
+    queues: Vec<(String, String)>,
+    associative: Vec<(String, String)>,
+}
+
 impl Simulator {
     /// `exec_let_call` in an expression with a context width: a let instance
     /// is its parenthesized body, so it takes part in the width of the
@@ -2058,7 +2066,7 @@ impl Simulator {
                         if copies_in {
                             self.copy_coll_typed(&local, &caller, kind, &dt);
                         }
-                        if copies_out && kind != StructCollKind::Assoc {
+                        if copies_out {
                             self.pending_struct_coll_wb.push((local, caller));
                         }
                     }
@@ -2087,7 +2095,6 @@ impl Simulator {
                     .push((local.clone(), kind, dt, sk, staged));
                 if let Some(caller) = caller
                     && copies_out
-                    && kind != StructCollKind::Assoc
                 {
                     self.pending_struct_coll_wb.push((local, caller));
                 }
@@ -3015,6 +3022,39 @@ impl Simulator {
             self.sig_insert(k, v);
         }
         tmp
+    }
+
+    /// §7.2.2, §13.5.2: a structure can hold both queue and associative
+    /// members. Stage the latter with their keys, including an empty
+    /// output that must replace a non-empty actual.
+    pub(super) fn stage_collection_writebacks(
+        &mut self,
+        bindings: &[(String, String)],
+    ) -> StagedCollectionWritebacks {
+        let mut staged = StagedCollectionWritebacks::default();
+        for (param, caller) in bindings {
+            if caller.is_empty() || param == caller {
+                continue;
+            }
+            if self.is_associative_array(param) {
+                staged
+                    .associative
+                    .push((self.stage_assoc_formal(param), caller.clone()));
+            } else {
+                staged
+                    .queues
+                    .push((self.stage_queue_param(param), caller.clone()));
+            }
+        }
+        staged
+    }
+
+    pub(super) fn apply_collection_writebacks(&mut self, staged: StagedCollectionWritebacks) {
+        for (tmp, caller) in staged.queues {
+            self.writeback_queue_param(&tmp, &caller);
+            self.drop_staged_queue(&tmp);
+        }
+        self.apply_assoc_writebacks(staged.associative);
     }
 
     /// Stage every `output`/`inout`/`ref` associative formal of a returning
