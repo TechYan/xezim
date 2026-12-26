@@ -44,13 +44,12 @@ endmodule
         .iter()
         .map(|line| line.message.trim())
         .collect();
-    assert_eq!(
-        lines,
-        [
-            "T|tx 9c30000000f 1 1 112",
-            "T|rx 9c30000000f 1 1 112",
-            "T|tx 9c30000000f 1 1 112",
-            "T|rx 9c30000000f 1 1 112"
-        ]
-    );
+    let expected = [
+        "T|tx 9c30000000f 1 1 112",
+        "T|rx 9c30000000f 1 1 112",
+        "T|tx 9c30000000f 1 1 112",
+        "T|rx 9c30000000f 1 1 112",
+    ];
+    assert_eq!(lines, expected);
+    super::spec_width_paths::check_cli_paths(src, &[("XEZIM_METHOD_TIER", "0")], &expected);
 }
