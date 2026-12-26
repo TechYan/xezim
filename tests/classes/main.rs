@@ -978,3 +978,5 @@ mod conditional_handle_element;
 mod static_string_shadow;
 
 mod packed_formal_leaf;
+
+mod nested_queue_argument;
