@@ -288,3 +288,5 @@ mod queue_of_dynamic_arrays;
 mod return_dynamic_rows;
 
 mod empty_struct_queue;
+
+mod automatic_queue_metadata;
