@@ -357,7 +357,8 @@ thread_local! {}
 // 3279: preserve scalar formals after vector arguments (§13.5.2).
 // 3280: keep module associative array accesses keyed in functions (§7.8).
 // 3281: keep unpacked structure actuals on the member-wise binding path (§13.5.1).
-const METHOD_CACHE_COMPILER_SALT: u64 = 0x6370_6666_3281;
+// 3282: preserve unpacked formal dimensions carried by typedefs (§6.18, §13.5.1).
+const METHOD_CACHE_COMPILER_SALT: u64 = 0x6370_6666_3282;
 
 /// Rows of `Simulator::elem_struct_memo`: object class -> member -> (the
 /// specialization's value parameters, the struct laid out with them).

@@ -2576,10 +2576,10 @@ impl Simulator {
             let mut class_formals: HashSet<String> = Default::default();
             let mut string_formals: HashSet<String> = Default::default();
             for port in ports {
-                // An unpacked formal (`input bit [7:0] data[]`) is a whole
-                // array; its packed type alone passed the scalar gate below,
-                // so the register held no elements and `data[0]` read 0.
-                if !port.dimensions.is_empty() {
+                // §6.18, §13.5.1: a typedef can carry the unpacked
+                // dimensions of a formal. The scalar register holds none
+                // of its elements, including on calls after tiering.
+                if self.formal_is_unpacked_collection(cname, port) {
                     trace_decline("formal_unpacked");
                     self.compiled_method_skip.insert((cid, mid, spec_id));
                     return None;
