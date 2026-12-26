@@ -1004,3 +1004,5 @@ mod descending_associative_row;
 mod associative_row_key_effects;
 
 mod hard_and_soft_dist;
+
+mod assoc_fields_on_handle;
