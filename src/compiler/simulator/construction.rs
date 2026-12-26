@@ -4699,11 +4699,15 @@ impl Simulator {
         // writes above the default width (and a wrong `$bits` until the first
         // whole write). The bindings this instance actually carries are only
         // complete now, after the loop above, so re-resolve those ranges here.
-        // With no parameter anywhere on the chain the bindings gathered below
-        // are always empty and every property is skipped.
-        let scan_prop_widths = classes_to_init
-            .iter()
-            .any(|c| !c.param_defaults.is_empty() || !c.typedef_targets.is_empty());
+        // An ordinary class can also have properties whose type names
+        // another class's specialization, including through a typedef.
+        let scan_prop_widths = classes_to_init.iter().any(|c| {
+            !c.param_defaults.is_empty()
+                || !c.typedef_targets.is_empty()
+                || c.property_types
+                    .values()
+                    .any(|dt| self.property_type_names_specialization(Some(dt)))
+        });
         let mut cdef_params: Vec<Option<Option<HashMap<String, Value>>>> =
             vec![None; classes_to_init.len()];
         if scan_prop_widths {
