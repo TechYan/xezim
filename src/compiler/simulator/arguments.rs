@@ -2014,7 +2014,20 @@ impl Simulator {
         // actual is evaluated (`install_struct_formal_colls`): installing
         // here would clobber a caller variable a later actual still reads.
         if self.struct_colls_possible() {
-            let caller_base = pattern_tmp.clone().or_else(|| self.flat_member_name(arg));
+            let members = self.struct_coll_members(&su);
+            // §7.2.2, §13.5.1: for obj.rows[i], collections inside the
+            // element live under the receiver's storage key. The spelling
+            // of the handle alone does not identify that storage.
+            let caller_base = pattern_tmp
+                .clone()
+                .or_else(|| {
+                    if !members.is_empty() && self.chain_may_name_struct_prop(arg) {
+                        self.class_struct_element_path(arg)
+                    } else {
+                        None
+                    }
+                })
+                .or_else(|| self.flat_member_name(arg));
             let ret_staged = if stage_members && caller_base.is_none() && call_vals.is_some() {
                 self.pending_ret_struct.take()
             } else {
@@ -2025,7 +2038,7 @@ impl Simulator {
                 self.queue_frame_saves.len(),
                 port_name
             );
-            for (sfx, kind, dt, sk) in self.struct_coll_members(&su) {
+            for (sfx, kind, dt, sk) in members {
                 let local = format!("{}.{}", port_name, sfx);
                 let caller = caller_base
                     .as_ref()
