@@ -6749,6 +6749,11 @@ impl Simulator {
             && h.path.len() == 1
             && h.path[0].selects.is_empty()
             && (self.method_local_shadows(&h.path[0].name.name)
+                // §13.5.2: a structure formal is a set of leaves with a
+                // trailing-dot marker. A property name in an unrelated
+                // class does not change this binding.
+                || (self.any_struct_formal_markers
+                    && self.method_local_shadows(&format!("{}.", h.path[0].name.name)))
                 || !self.chain_may_name_struct_prop(lvalue))
             && Self::is_struct_elem_ref(rvalue)
             && self.chain_may_name_struct_prop(rvalue)
