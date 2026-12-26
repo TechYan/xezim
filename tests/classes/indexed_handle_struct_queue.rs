@@ -32,7 +32,11 @@ module top;
     endfunction
   endclass
   shop s;
-  function automatic void read_it();
+  task automatic peek();
+    block_t b;
+    b=s.rack[0].last;
+  endtask
+  function automatic cell_t read_it();
     block_t b=s.rack[0].last;
     block_t d;
     d=s.rack[0].last;
@@ -42,11 +46,14 @@ module top;
     $display("T|declare %0d %0d %s %0d",b.id,b.items.size(),b.items[0].name,b.items[0].count);
     $display("T|assign %0d %0d %s %0d",d.id,d.items.size(),d.items[0].name,d.items[0].count);
     $display("T|nested %0d %0d %0d",b.items[0].codes.size(),d.items[0].codes.size(),d.items[0].codes[0]);
+    return b.items[0];
   endfunction
   initial begin
+    cell_t result;
     s=new;
     s.rack[0].fill(42);
-    read_it();
+    peek();
+    result=read_it();
   end
 endmodule
 "#;
