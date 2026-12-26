@@ -15,6 +15,7 @@ module top;
     int i=3;
     $display("T|size %0d %0d %0d %0d %0d",$bits(matrix),$bits(matrix[3]),$bits(matrix[1][-2]),$bits(matrix[1][-2][1]),$bits(matrix[1][-2][1][0]));
     $display("T|const %0d %0d %0d",$bits(matrix[pick()]),$bits(matrix[i++][-2]),$bits(matrix[i][-2][2][2][5]));
+    $display("T|deep %0d %0d %0d",$bits(matrix[pick()][0][1]),$bits(matrix[pick()][0][1][1]),$bits(matrix[pick()][0][1][1][2]));
     $display("T|calls %0d %0d", calls,i);
   end
 endmodule
@@ -27,6 +28,11 @@ endmodule
         .collect();
     assert_eq!(
         lines,
-        ["T|size 576 192 48 24 8", "T|const 192 48 1", "T|calls 0 3"]
+        [
+            "T|size 576 192 48 24 8",
+            "T|const 192 48 1",
+            "T|deep 24 8 1",
+            "T|calls 0 3"
+        ]
     );
 }
