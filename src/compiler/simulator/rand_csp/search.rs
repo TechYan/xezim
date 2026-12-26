@@ -554,13 +554,15 @@ impl Simulator {
             }
         }
         csp.soft_node_indices.clear();
-        // Sampling uses the first active distribution. Keep its original
-        // registration order even when its hard membership bound moved first.
+        // §18.5.4, §18.5.14: a hard distribution can change the weights
+        // without excluding a single value from a soft default. Sample
+        // the first active hard distribution, keeping registration order
+        // within each group and the default when its override is disabled.
         let mut dists: Vec<_> = dist_order
             .into_iter()
             .zip(std::mem::take(&mut csp.dists))
             .collect();
-        dists.sort_by_key(|(position, _)| *position);
+        dists.sort_by_key(|(position, dist)| (dist.soft, *position));
         csp.dists = dists.into_iter().map(|(_, dist)| dist).collect();
         // §18.5: top-level conjunctions can be watched independently.
         // Rechecking a whole foreach after each element decision otherwise

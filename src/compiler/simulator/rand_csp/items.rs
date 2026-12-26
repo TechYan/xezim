@@ -771,6 +771,9 @@ impl Simulator {
                 };
                 let node = self.csp_item(csp, inner, &mask_env)?;
                 if enabled {
+                    for dist in &mut csp.dists[dist_len..] {
+                        dist.soft = true;
+                    }
                     Some(node)
                 } else {
                     csp.dists.truncate(dist_len);
@@ -1059,6 +1062,7 @@ impl Simulator {
         if ok && !items.is_empty() {
             csp.dists.push(Dist {
                 var: v,
+                soft: false,
                 items,
                 guards: env.guards.clone(),
             });
@@ -1152,6 +1156,7 @@ impl Simulator {
         }
         csp.dists.push(Dist {
             var: c,
+            soft: false,
             items: items
                 .iter()
                 .enumerate()

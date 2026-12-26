@@ -430,6 +430,8 @@ enum Node {
 #[derive(Clone, Debug)]
 struct Dist {
     var: usize,
+    /// Set while unwinding the enclosing soft constraint (§18.5.14).
+    soft: bool,
     /// (lo, hi, item weight): `:=` weighs every value of the item, `:/`
     /// the item as a whole.
     items: Vec<(i128, i128, f64)>,
