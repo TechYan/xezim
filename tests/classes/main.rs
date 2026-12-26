@@ -996,3 +996,5 @@ mod output_record_shadow;
 mod indexed_handle_struct_queue;
 
 mod returned_record_actual;
+
+mod specialized_array_leaf;
