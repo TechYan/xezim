@@ -11,9 +11,9 @@
 //! That naming is the universal UVM convention — `uvm_config_db#(virtual
 //! iface)::set(null, "*", "vif", vif)` paired with `virtual iface vif;` in the
 //! component — so every config_db virtual-interface testbench aborted at its
-//! first access (xezim#123). Declining an identity rewrite is exactly
-//! equivalent to performing it: the caller resolves the expression it already
-//! had.
+//! first access (xezim#123). Rooting a resolved path ends the rewrite even
+//! when the two names match. A member chain still needs to become an instance
+//! path for collection method dispatch.
 //!
 //! Both spellings are pinned here because the crash reproduced on the WRITE
 //! path first (`assign_value`) and on the read path independently.
@@ -87,6 +87,63 @@ fn vif_property_named_like_instance_does_not_recurse() {
 fn vif_property_named_unlike_instance_still_redirects() {
     let sim = simulate(DIFF_NAME, 1000).expect("simulate failed");
     assert_eq!(get(&sim, "the_if.rload"), 7);
+}
+
+/// §25.9, §7.5.2, §7.10.2: collection methods through a class property
+/// operate on the bound interface even when the names match. Rebinding
+/// the same property must change the receiver at the same call sites.
+#[test]
+fn same_named_interface_collection_methods() {
+    let sim = simulate(
+        r#"
+interface bank;
+  int words[$];
+  int slots[];
+endinterface
+class writer;
+  virtual bank port;
+  function void add();
+    port.words.push_back(port.slots.size() + port.words.size());
+    $display("T|sizes %0d %0d", port.words.size(), port.slots.size());
+  endfunction
+endclass
+module top;
+  bank port(), other();
+  writer w;
+  initial begin
+    w = new;
+    port.slots = new[4];
+    other.slots = new[2];
+    port.words.push_back(9);
+    w.port = port;
+    w.add();
+    w.port = other;
+    w.add();
+    w.port = port;
+    w.add();
+    $display("T|words %0d %0d %0d %0d", port.words[0], port.words[1],
+             port.words[2], other.words[0]);
+  end
+endmodule
+"#,
+        10,
+    )
+    .expect("simulate");
+    let actual: Vec<_> = sim
+        .output
+        .iter()
+        .map(|line| line.message.trim())
+        .filter(|line| line.starts_with("T|"))
+        .collect();
+    assert_eq!(
+        actual,
+        [
+            "T|sizes 2 4",
+            "T|sizes 1 2",
+            "T|sizes 3 4",
+            "T|words 9 5 6 2"
+        ]
+    );
 }
 
 /// §25.9: a bound nested instance is absolute even when its first segment
