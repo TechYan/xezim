@@ -96,3 +96,51 @@ endmodule
         ]
     );
 }
+
+/// §6.18, §7.6, §13.5.1. An array formal keeps its elements through typedef chains on every call.
+#[test]
+fn retain_typedef_array_arguments_after_the_function_is_hot() {
+    let src = r#"
+module top;
+  typedef logic [7:0] row_t[0:2];
+  typedef row_t other_t;
+  function automatic row_t reversed(input row_t v);
+    return '{v[2],v[1],v[0]};
+  endfunction
+  function automatic logic [23:0] as_word(input row_t v);
+    return {v[0],v[1],v[2]};
+  endfunction
+  function automatic logic [23:0] as_alias(input other_t v);
+    return {v[0],v[1],v[2]};
+  endfunction
+  initial begin
+    row_t a='{8'hac,8'h13,8'h90}, b;
+    logic [23:0] w, z;
+    int bad;
+    for(int i=0;i<65;i++) begin
+      b=reversed(a);
+      w=as_word(a);
+      z=as_alias(a);
+      if ({b[0],b[1],b[2],w,z} !== 72'h9013ac_ac1390_ac1390) bad++;
+      if (i==0 || i==64) $display("T|%0d %h %h %h",i,{b[0],b[1],b[2]},w,z);
+    end
+    $display("T|bad %0d",bad);
+    $finish;
+  end
+endmodule
+"#;
+    let result = xezim::simulate(src, 100).unwrap();
+    let lines: Vec<_> = result
+        .output
+        .iter()
+        .map(|line| line.message.trim())
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "T|0 9013ac ac1390 ac1390",
+            "T|64 9013ac ac1390 ac1390",
+            "T|bad 0",
+        ]
+    );
+}
