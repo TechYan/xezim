@@ -4698,7 +4698,7 @@ impl Simulator {
                         self.register_struct_member_coll_as(&d, kind, &m.data_type, string_key);
                     }
                     self.clear_coll(&d, kind);
-                    self.copy_coll(&d, &format!("{}#{}", h, k), kind);
+                    self.copy_coll_typed(&d, &format!("{}#{}", h, k), kind, &m.data_type);
                     continue;
                 }
                 if md.dimensions.is_empty() {

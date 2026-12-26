@@ -2957,7 +2957,10 @@ impl Simulator {
         if let Some(kind) = Self::coll_kind_of(dims)
             && let (Some(dst), Some(src)) = (self.expr_assoc_name(lhs), self.expr_assoc_name(rhs))
         {
-            if dst != src { self.clear_coll(&dst, kind); self.copy_coll(&dst, &src, kind); }
+            if dst != src {
+                self.clear_coll(&dst, kind);
+                self.copy_coll_typed(&dst, &src, kind, dt);
+            }
             return;
         }
         let v = self.eval_expr(rhs);
@@ -2977,6 +2980,19 @@ impl Simulator {
         rvalue: &Expression,
     ) -> Option<()> {
         match &rvalue.kind {
+            ExprKind::Ident(h)
+                if h.path.len() >= 2
+                    && h.path.last().is_some_and(|p| {
+                        p.selects.is_empty() && self.struct_prop_name_possible(&p.name.name)
+                    })
+                    && h.path.iter().any(|p| !p.selects.is_empty())
+                    && Self::cond_expr_is_effect_free(rvalue, false) =>
+            {
+                return self.try_decompose_struct_class_prop_read_assign(
+                    lvalue,
+                    &Self::hier_select_chain(h, rvalue.span),
+                );
+            }
             ExprKind::Paren(inner) => {
                 return self.try_decompose_struct_class_prop_read_assign(lvalue, inner);
             }
@@ -3032,15 +3048,23 @@ impl Simulator {
                 } else {
                     None
                 };
-                if let Some(kind) = coll_dims.as_deref().and_then(Self::coll_kind_of) {
+                if let Some(kind) = Self::coll_kind_of(&dims)
+                    .or_else(|| coll_dims.as_deref().and_then(Self::coll_kind_of))
+                {
                     let lhs_f = Self::append_member_expr(lvalue, mname);
-                    let rhs_f = Self::append_member_expr(rvalue, mname);
-                    if let (Some(dst), Some(src)) = (
-                        self.expr_assoc_name(&lhs_f),
-                        self.class_struct_coll_name(&rhs_f),
-                    ) {
-                        self.clear_coll(&dst, kind);
-                        self.copy_coll(&dst, &src, kind);
+                    let src = format!("{handle}#{prop}.{mname}");
+                    // §7.2.2: the class receiver has already been resolved.
+                    // A local member may be spelled as a flat identifier,
+                    // including during the declaration's initializer.
+                    if let Some(dst) = self.expr_assoc_name(&lhs_f).or_else(|| {
+                        let flat = self.flat_member_name(&lhs_f)?;
+                        self.ensure_struct_member_coll(&flat).then_some(flat)
+                    }) && self.ensure_struct_member_coll(&src)
+                    {
+                        if dst != src {
+                            self.clear_coll(&dst, kind);
+                            self.copy_coll_typed(&dst, &src, kind, &m.data_type);
+                        }
                         continue;
                     }
                 }
@@ -4517,7 +4541,15 @@ impl Simulator {
                 }
                 ExprKind::Ident(h) => {
                     if h.path.iter().any(|s| !s.selects.is_empty()) {
-                        return None;
+                        let base = Self::hier_select_chain(h, cur.span);
+                        if segs.is_empty() {
+                            return self.class_struct_coll_walk(&base);
+                        }
+                        let path = segs
+                            .iter()
+                            .rev()
+                            .fold(base, |expr, name| Self::append_member_expr(&expr, name));
+                        return self.class_struct_coll_walk(&path);
                     }
                     for seg in h.path.iter().rev() {
                         segs.push(seg.name.name.clone());
@@ -4525,6 +4557,25 @@ impl Simulator {
                     break;
                 }
                 ExprKind::This => break,
+                // §8.12, §7.2.2: an array element can itself be the
+                // handle that owns the structure. Its members belong to
+                // that object, even if the array lives in another one.
+                ExprKind::Index { .. } if segs.len() >= 2 => {
+                    let name = segs.pop()?;
+                    if !self.struct_prop_name_possible(&name)
+                        || !Self::cond_expr_is_effect_free(cur, false)
+                    {
+                        return None;
+                    }
+                    let base = Self::append_member_expr(cur, &name);
+                    let (handle, prop) = self.class_prop_receiver(&base)?;
+                    let su = self.class_prop_struct(handle, &prop)?;
+                    if !Self::spreads_member_wise(&su) {
+                        return None;
+                    }
+                    segs.reverse();
+                    return self.class_struct_coll_descend(handle, &prop, &su, &segs);
+                }
                 _ => return None,
             }
         }
