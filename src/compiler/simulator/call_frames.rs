@@ -447,6 +447,10 @@ pub(super) struct QueueLocalSave {
     pub(super) signals: Vec<(String, Value)>,
     pub(super) arrays_entry: Option<(i64, i64, u32)>,
     pub(super) was_dynamic: bool,
+    // §6.21, §7.10: the queue marker must have the same lifetime as
+    // the dynamic registration. A stale marker prevents registration
+    // on the next call, so foreach visits bits and delete does nothing.
+    pub(super) was_queue: bool,
     pub(super) was_descending: bool,
     pub(super) queue_max: Option<u32>,
     pub(super) width: Option<u32>,

@@ -6157,6 +6157,7 @@ impl Simulator {
                 signals,
                 arrays_entry: class_metadata!(self.module.arrays, remove(name)),
                 was_dynamic: class_metadata!(self.module.dynamic_arrays, remove(name)),
+                was_queue: class_metadata!(self.module.queue_vars, remove(name)),
                 was_descending: class_metadata!(self.module.descending_arrays, remove(name)),
                 queue_max: class_metadata!(self.module.queue_max_sizes, remove(name)),
                 width: self.width_get(name),
@@ -6169,6 +6170,7 @@ impl Simulator {
                 signals,
                 arrays_entry: self.array_bounds_opt(name),
                 was_dynamic: self.has_dynamic_array(name),
+                was_queue: self.module.queue_vars.contains(name),
                 was_descending: self.module.descending_arrays.contains(name),
                 queue_max: self.module.queue_max_sizes.get(name).copied(),
                 width: self.width_get(name),
@@ -6205,6 +6207,7 @@ impl Simulator {
         size_key.push_str(".size");
         let has_prior_coll = self.module.arrays.contains_key(name)
             || self.module.dynamic_arrays.contains(name)
+            || self.module.queue_vars.contains(name)
             || self.module.descending_arrays.contains(name)
             || self.module.queue_max_sizes.contains_key(name)
             || self.module.associative_arrays.contains_key(name)
@@ -6240,6 +6243,7 @@ impl Simulator {
         // `queue_frame_saves`).
         if !self.save_queue_local(name, true) {
             class_metadata!(self.module.dynamic_arrays, remove(name));
+            class_metadata!(self.module.queue_vars, remove(name));
             class_metadata!(self.module.arrays, remove(name));
             class_metadata!(self.module.descending_arrays, remove(name));
             class_metadata!(self.module.queue_max_sizes, remove(name));
@@ -6343,6 +6347,7 @@ impl Simulator {
                 signals,
                 arrays_entry,
                 was_dynamic,
+                was_queue,
                 was_descending,
                 queue_max,
                 width,
@@ -6365,6 +6370,11 @@ impl Simulator {
                 class_metadata!(self.module.dynamic_arrays, insert(name.clone()));
             } else {
                 class_metadata!(self.module.dynamic_arrays, remove(&name));
+            }
+            if was_queue {
+                class_metadata!(self.module.queue_vars, insert(name.clone()));
+            } else {
+                class_metadata!(self.module.queue_vars, remove(&name));
             }
             if was_descending {
                 class_metadata!(self.module.descending_arrays, insert(name.clone()));
