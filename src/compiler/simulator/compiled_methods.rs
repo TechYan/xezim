@@ -6240,14 +6240,20 @@ impl Simulator {
         )
     }
 
-    /// Is `port`, a formal of a method of `class_name`, declared with unpacked
-    /// dimensions, either directly or through a typedef?
+    /// Does the binder need this argument's unpacked members or elements?
     fn formal_is_unpacked_collection(
         &self,
         class_name: &str,
         port: &crate::ast::decl::FunctionPort,
     ) -> bool {
         if !port.dimensions.is_empty() {
+            return true;
+        }
+        // §7.2.2, §13.5.1: the return value of a call used as a struct
+        // actual also carries its collection members outside the register.
+        if matches!(self.resolve_dt_ref(&port.data_type),
+            DataType::Struct(su) if Self::spreads_member_wise(su))
+        {
             return true;
         }
         let DataType::TypeReference { name, .. } = &port.data_type else {

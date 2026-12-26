@@ -1869,7 +1869,7 @@ impl Simulator {
             return None;
         }
         // Only this call's `return` may leave dynamic members staged.
-        if xezim_core::vhdl::enabled() { self.pending_ret_struct = None; }
+        self.pending_ret_struct = None;
         let v = self.eval_expr(e);
         Some(self.split_packed_struct(base, su, &v).into_iter().collect())
     }
@@ -2015,6 +2015,10 @@ impl Simulator {
         // here would clobber a caller variable a later actual still reads.
         if self.struct_colls_possible() {
             let members = self.struct_coll_members(&su);
+            // §13.4.1, §13.5.1: a call has no caller-side variable.
+            // Preserve the collections staged by its return before the
+            // next actual can reuse the return buffer.
+            let stage_members = stage_members || call_vals.is_some();
             // §7.2.2, §13.5.1: for obj.rows[i], collections inside the
             // element live under the receiver's storage key. The spelling
             // of the handle alone does not identify that storage.
