@@ -296,3 +296,5 @@ mod indexed_packed_leaf;
 mod nested_record_queue;
 
 mod module_assoc_loop;
+
+mod indexed_member_bit_select;
