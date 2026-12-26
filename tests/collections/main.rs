@@ -310,3 +310,5 @@ mod class_associative_fixed_rows;
 mod struct_associative_outputs;
 
 mod mixed_struct_assoc_copy;
+
+mod keyed_row_call;
