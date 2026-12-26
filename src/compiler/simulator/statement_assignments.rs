@@ -3786,7 +3786,18 @@ impl Simulator {
                     && !self.names_nd_subarray(&dst)
                     && !self.has_assoc_entry(&dst)
                 {
-                    self.assign_struct_memberwise(lvalue, rvalue, &su, 0);
+                    // §7.2.2, §7.10: a queue nested in a struct element
+                    // has its own storage under the receiver. Scalar
+                    // member expressions cannot convey its elements.
+                    if self.struct_colls_possible()
+                        && !self.struct_coll_members(&su).is_empty()
+                        && self.chain_may_name_struct_prop(rvalue)
+                        && let Some(src) = self.class_struct_element_path(rvalue)
+                    {
+                        self.copy_unpacked_struct(&dst, &src, &su);
+                    } else {
+                        self.assign_struct_memberwise(lvalue, rvalue, &su, 0);
+                    }
                     self.settle_after_proc_write();
                     return;
                 }

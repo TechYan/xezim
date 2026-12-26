@@ -2044,7 +2044,9 @@ impl Simulator {
                     }
                     if same { continue; }
                     if let Some(caller) = caller {
-                        if copies_in { self.copy_coll(&local, &caller, kind); }
+                        if copies_in {
+                            self.copy_coll_typed(&local, &caller, kind, &dt);
+                        }
                         if copies_out && kind != StructCollKind::Assoc {
                             self.pending_struct_coll_wb.push((local, caller));
                         }
@@ -2434,6 +2436,7 @@ impl Simulator {
         &mut self,
         port_name: &str,
         dt: &DataType,
+        dir: PortDirection,
         arg: &Expression,
         locals: &mut HashMap<String, Value>,
         handle: Option<usize>,
@@ -2487,6 +2490,18 @@ impl Simulator {
         };
         if !Self::spreads_member_wise(&su) {
             return None;
+        }
+        // §7.2.2, §13.5.1: the scalar leaf map alone cannot carry a
+        // variable-sized member. Use the subroutine binder, which saves
+        // and copies each such collection in the callee's own frame.
+        if self.struct_colls_possible() && !self.struct_coll_members(&su).is_empty() {
+            return self.bind_unpacked_struct_formal(
+                port_name,
+                &DataType::Struct(su),
+                dir,
+                arg,
+                locals,
+            );
         }
         // §11.4.11, §13.5: a conditional actual, as in
         // `bind_unpacked_struct_formal`.

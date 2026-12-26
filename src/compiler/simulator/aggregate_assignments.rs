@@ -4357,7 +4357,7 @@ impl Simulator {
                     }
                     // §7.5: elements that are unpacked structs copy member by
                     // member, their own dynamic members included.
-                    if xezim_core::vhdl::enabled() && let Some(esu) = self.unpacked_struct_of(&m.data_type) {
+                    if let Some(esu) = self.unpacked_struct_of(&m.data_type) {
                         self.ensure_struct_member_coll(&sname);
                         self.copy_struct_elems(&d, &sname, &esu);
                         continue;
@@ -5964,7 +5964,7 @@ impl Simulator {
         kind: StructCollKind,
         elem_dt: &DataType,
     ) {
-        if xezim_core::vhdl::enabled() && dst != src
+        if dst != src
             && kind != StructCollKind::Assoc
             && let Some(esu) = self.unpacked_struct_of(elem_dt)
         {
