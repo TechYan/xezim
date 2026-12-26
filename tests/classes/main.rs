@@ -992,3 +992,5 @@ mod instance_handle_constructor;
 mod aliased_class_property;
 
 mod output_record_shadow;
+
+mod indexed_handle_struct_queue;
