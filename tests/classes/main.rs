@@ -984,3 +984,5 @@ mod nested_queue_argument;
 mod ranged_method_result;
 
 mod queue_typedef_formal;
+
+mod struct_element_collection_formal;
