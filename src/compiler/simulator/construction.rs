@@ -3131,6 +3131,16 @@ impl Simulator {
         if let Some(ta) = self.member_target_type_args(lvalue) {
             return Some(ta);
         }
+        // §8.25, §23.6: retain the specialization of a hierarchical
+        // constructor target parsed as a member chain inside a method.
+        if resolved_name.is_none()
+            && let Some(path) = Self::flatten_member_path(lvalue)
+            && path.len() > 1
+            && !self.frame_declares(&path[0])
+            && let Some(ta) = self.module.class_type_args.get(&path.join("."))
+        {
+            return Some(ta.clone());
+        }
         if let ExprKind::Ident(lh) = &lvalue.kind {
             if let Some(leaf) = lh.path.last() {
                 if let Some(ta) = self.this_property_type_args(&leaf.name.name) {

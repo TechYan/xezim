@@ -558,6 +558,15 @@ impl Simulator {
                 }
                 let mut segs = Self::flatten_member_path(base)?;
                 segs.push(member.name.clone());
+                // §8.8, §23.6: in a method, a hierarchical handle such as
+                // u.slot can arrive as MemberAccess. Its declaration is
+                // attached to the full signal name, as for a dotted Ident.
+                if !self.frame_declares(&segs[0])
+                    && let Some(id) = self.signal_name_to_id.get(&segs.join("."))
+                    && let Some(t) = self.signal_type_names.get(id)
+                {
+                    return Some(t.clone());
+                }
                 let root = segs.remove(0);
                 self.struct_member_class_type(&root, &segs)
             }
