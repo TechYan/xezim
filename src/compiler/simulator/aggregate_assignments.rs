@@ -4452,6 +4452,13 @@ impl Simulator {
         obj_name: &str,
     ) -> Option<std::borrow::Cow<'_, crate::ast::types::StructUnionType>> {
         use std::borrow::Cow;
+        // §7.2.2, §7.10: rows[k].group.items is a collection of the
+        // member's element type. Its root collection holds the outer row.
+        if obj_name.contains("].")
+            && let Some((_, dt, _)) = self.struct_member_coll_of(obj_name)
+        {
+            return self.unpacked_struct_of(&dt).map(Cow::Owned);
+        }
         if let Some(dt) = self.class_member_coll_type(obj_name) {
             return match self.resolve_dt_ref(dt) {
                 DataType::Struct(su) if Self::spreads_member_wise(su) => Some(Cow::Borrowed(su)),
