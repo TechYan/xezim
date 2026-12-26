@@ -2761,24 +2761,9 @@ impl Simulator {
         if self.finished {
             return;
         }
-        // LRM §16.5 SVA clocked property evaluation. Detects edges on
-        // each registered clock signal and ticks pending consequents.
-        // A cbNBASynch or cbReadWriteSynch due at a clock edge runs first
-        // (`sva_post_nba`).
-        self.sva_observed();
+        self.observe_slot_assertions();
         if self.finished {
             return;
-        }
-        // §16.9.5 (#1717): a standalone sequence monitor matched this slot and
-        // toggled its backing signal in the Observed region. Dispatch that
-        // edge now so `@(seq)` event waiters park up and resume in-slot (the
-        // slot's own edge pass already ran before the Observed region).
-        if self.seq_monitor_wake {
-            self.seq_monitor_wake = false;
-            self.check_edges();
-            if self.finished {
-                return;
-            }
         }
         // LRM §14.3 clocking-block input snapshot — refresh per-cycle
         // sample state so subsequent `cb.<sig>` reads see the pre-edge
@@ -2868,6 +2853,16 @@ impl Simulator {
                 if let Some(t) = _t_le {
                     accum.t_edges += t.elapsed().as_nanos() as u64;
                 }
+                // §4.4.2, §16.5.1: an NBA waiter can drive an assertion
+                // clock after the first Observed pass. Process that edge
+                // using this slot's original Preponed sample.
+                if self.finished {
+                    return;
+                }
+                self.observe_slot_assertions();
+                if self.finished {
+                    return;
+                }
                 let _t_lc = profile_timing.then(std::time::Instant::now);
                 // §14.4, §14.13: a Reactive write can cause a second clock
                 // edge in this slot. Refresh #0 inputs and consume the edge
@@ -2928,6 +2923,22 @@ impl Simulator {
         }
 
         self.loop_iters += 1;
+    }
+
+    /// §16.5: consume new clock events after each Active/NBA cascade.
+    /// A cbNBASynch or cbReadWriteSynch due at a clock edge runs first
+    /// (sva_post_nba).
+    #[inline]
+    fn observe_slot_assertions(&mut self) {
+        self.sva_observed();
+        // §16.9.5 (#1717): a standalone sequence monitor matched this slot and
+        // toggled its backing signal in the Observed region. Dispatch that
+        // edge now so `@(seq)` event waiters park up and resume in-slot (the
+        // slot's own edge pass already ran before the Observed region).
+        if !self.finished && self.seq_monitor_wake {
+            self.seq_monitor_wake = false;
+            self.check_edges();
+        }
     }
 
     /// `start`: a `cbStartOfSimulation` routine wrote a value, so the time-0
