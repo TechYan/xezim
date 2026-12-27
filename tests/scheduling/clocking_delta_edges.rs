@@ -25,21 +25,61 @@ module top;
   end
 endmodule
 "#;
-    assert_eq!(samples(src), ["T|2 2 11 0", "T|6 3 11 0"]);
+    let sim = xezim::simulate(src, 100).unwrap();
+    let observed: Vec<_> = sim.output.iter().map(|line| line.message.trim()).collect();
+    assert_eq!(observed, ["T|2 2 11 0", "T|6 3 11 0"]);
 }
 
-fn samples(src: &str) -> Vec<String> {
-    xezim::simulate(src, 100)
+enum Mode {
+    Default,
+    Early,
+    EarlyEnv,
+}
+
+// A separate process for each setting keeps simulator options local to this test.
+fn samples(src: &str, mode: Mode) -> Vec<String> {
+    use std::io::Write;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static ID: AtomicUsize = AtomicUsize::new(0);
+    let file = std::env::temp_dir().join(format!(
+        "clock_skew_{}_{}.sv",
+        std::process::id(),
+        ID.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::File::create_new(&file)
         .unwrap()
-        .output
-        .iter()
-        .map(|line| line.message.trim().to_owned())
+        .write_all(src.as_bytes())
+        .unwrap();
+    let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_xezim"));
+    cmd.args(["--simulate", "--no-cache", "-s", "top"])
+        .env_remove("XEZIM_EARLY_CLOCKVARS");
+    match mode {
+        Mode::Default => {}
+        Mode::Early => {
+            cmd.arg("--early-clockvars");
+        }
+        Mode::EarlyEnv => {
+            cmd.env("XEZIM_EARLY_CLOCKVARS", "1");
+        }
+    }
+    let out = cmd.arg(&file).output().unwrap();
+    std::fs::remove_file(file).unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8(out.stdout)
+        .unwrap()
+        .lines()
+        .filter(|line| line.starts_with("T|"))
+        .map(|line| line.trim_end().to_owned())
         .collect()
 }
 
 /// §14.4, §14.13: a raw clock edge and the named event need not schedule
-/// their readers together. Publish the available samples first, including
-/// the first rise and fall of an interface clock.
+/// their readers together. The default keeps the prior sample. The option
+/// exposes the available samples on the first rise and fall.
 #[test]
 fn raw_edges_read_both_blocks_at_their_own_skew() {
     let src = r#"
@@ -78,14 +118,22 @@ module top;
 endmodule
 "#;
     assert_eq!(
-        samples(src),
+        samples(src, Mode::Default),
         [
-            "T|raw 4 1 0 a",
-            "T|raw 8 0 1 8",
-            "T|raw 12 1 0 3",
-            "T|raw 16 0 1 2"
+            "T|raw 4 1 0 x",
+            "T|raw 8 0 0 x",
+            "T|raw 12 1 0 a",
+            "T|raw 16 0 1 8"
         ]
     );
+    let expected = [
+        "T|raw 4 1 0 a",
+        "T|raw 8 0 1 8",
+        "T|raw 12 1 0 3",
+        "T|raw 16 0 1 2",
+    ];
+    assert_eq!(samples(src, Mode::Early), expected);
+    assert_eq!(samples(src, Mode::EarlyEnv), expected);
 }
 
 /// §14.4, §14.5, §14.13: a slice and an expression use the pre-edge
@@ -122,7 +170,7 @@ module top;
 endmodule
 "#;
     assert_eq!(
-        samples(src),
+        samples(src, Mode::Early),
         [
             "T|raw 2 0 2 2e xx",
             "T|block 2 0 2 2e 2f",
@@ -164,7 +212,7 @@ module top;
 endmodule
 "#;
     assert_eq!(
-        samples(src),
+        samples(src, Mode::Early),
         [
             "T|raw 34 xx",
             "T|named 34 35",
@@ -210,7 +258,7 @@ module top;
 endmodule
 "#;
     assert_eq!(
-        samples(src),
+        samples(src, Mode::Early),
         [
             "T|raw 6 72 1 x",
             "T|named 6 72 1 2",
