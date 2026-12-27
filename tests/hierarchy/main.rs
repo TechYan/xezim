@@ -47,6 +47,7 @@ mod generate_rename_by_binding;
 mod generate_scope_names;
 mod generate_scope_tree;
 mod generate_scope_subroutine_calls;
+mod generated_net_selections;
 mod generic_interface_ports;
 mod ifu_ibuf_32_instances_c910;
 mod implicit_net_gate_port;
