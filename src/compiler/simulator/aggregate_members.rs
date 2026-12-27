@@ -8099,6 +8099,10 @@ impl Simulator {
 
     /// Fit `val` to the declared member type `dt` (used by `#1801` and `#1802`).
     pub(super) fn fit_value_for_decl_dt(&self, dt: &DataType, leaf: &str, val: &Value) -> Value {
+        // §7.2.1, §8.25: size and convert a write to the same
+        // specialization that supplied the member's initial value.
+        let specialized = self.design_specialized_decl_type(dt);
+        let dt = specialized.as_ref().unwrap_or(dt);
         let resolved = self.resolve_dt_ref(dt);
         if matches!(
             resolved,

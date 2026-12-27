@@ -1511,19 +1511,25 @@ impl Simulator {
             return;
         }
         for m in &su.members {
-            let nested = match self.resolve_dt_ref(&m.data_type) {
+            // §6.8, §7.5.1, §8.25: resolve the specialization before
+            // classifying a leaf. A process loading a compiled design
+            // has no elaboration-time aliases for a scoped typedef.
+            let specialized = self.design_specialized_decl_type(&m.data_type);
+            let dt = specialized.as_ref().unwrap_or(&m.data_type);
+            let resolved = self.resolve_dt_ref(dt);
+            let nested = match resolved {
                 DataType::Struct(inner) if Self::spreads_member_wise(inner) => Some(inner),
                 _ => None,
             };
             let dv = if nested.is_some() {
                 Value::zero(0)
-            } else if self.dt_is_real(&m.data_type) {
+            } else if self.dt_is_real(dt) {
                 Value::from_f64(0.0)
-            } else if Self::dt_is_class_handle(&m.data_type, &self.module) {
+            } else if Self::dt_is_class_handle(dt, &self.module) {
                 // §8.4: a class handle member starts null.
                 Value::zero(32)
             } else if !matches!(
-                self.resolve_dt_ref(&m.data_type),
+                resolved,
                 DataType::IntegerVector { .. }
                     | DataType::IntegerAtom { .. }
                     | DataType::Implicit { .. }
@@ -1534,17 +1540,19 @@ impl Simulator {
                 // storage paths' own default.
                 continue;
             } else {
-                let mw = self.struct_leaf_decl_width(&m.data_type)
+                let mw = super::elaborate::resolve_type_width(
+                    dt,
+                    Some(&self.module.parameters),
+                    Some(&self.module.typedefs),
+                )
                 .max(1);
-                let mut v = if self.type_starts_x(&m.data_type) {
+                let mut v = if self.type_starts_x(dt) {
                     Value::new(mw)
                 } else {
                     Value::zero(mw)
                 };
-                v.is_signed = super::elaborate::is_type_signed_resolved(
-                    &m.data_type,
-                    &self.module.typedef_types,
-                );
+                v.is_signed =
+                    super::elaborate::is_type_signed_resolved(dt, &self.module.typedef_types);
                 v
             };
             for md in &m.declarators {
