@@ -2914,12 +2914,7 @@ impl Simulator {
                 }
                 // Restore collection members at the end of their lexical
                 // scope, even when the surrounding task keeps running.
-                if self
-                    .queue_frame_saves
-                    .last()
-                    .is_some_and(|saves| !saves.is_empty())
-                {
-                    let mut saves = self.queue_frame_saves.pop().unwrap();
+                if let Some(mut saves) = self.queue_frame_saves.pop_if(|saves| !saves.is_empty()) {
                     for i in (0..saves.len()).rev() {
                         if saves[i].1.member_slot.is_some()
                             && saves[i]

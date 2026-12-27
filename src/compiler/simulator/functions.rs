@@ -313,30 +313,30 @@ impl Simulator {
                 // function taking `output pkt_t p` left the caller's variable
                 // untouched. An ARRAY of structs is not this case: it belongs to
                 // the array binder below, which copies element by element.
-                if eff_dims.is_empty() {
-                    if let Some(backs) = self.bind_unpacked_struct_formal(
+                if eff_dims.is_empty()
+                    && let Some(backs) = self.bind_unpacked_struct_formal(
                         &port.name.name,
                         &port.data_type,
                         port.direction,
                         actual,
                         &mut locals,
-                    ) {
-                        // §13.4.2: struct FORMALS bind member-wise (above) but are
-                        // skipped by the plain-formal registration, so
-                        // `register_formal_type_metadata` below never ran, and a
-                        // whole-struct reference to the formal (`y = arg`,
-                        // `return arg`) had no type, so `p_elem_type` missed it:
-                        // the RHS evaluated to a zeroed container instead of the
-                        // members. Register the same struct metadata here too.
-                        self.register_formal_type_metadata(
-                            &port.name.name,
-                            &port.data_type,
-                            port.dimensions.is_empty(),
-                        );
-                        output_bindings.extend(backs);
-                        queue_writebacks.append(&mut self.pending_struct_coll_wb);
-                        continue;
-                    }
+                    )
+                {
+                    // §13.4.2: struct FORMALS bind member-wise (above) but are
+                    // skipped by the plain-formal registration, so
+                    // `register_formal_type_metadata` below never ran, and a
+                    // whole-struct reference to the formal (`y = arg`,
+                    // `return arg`) had no type, so `p_elem_type` missed it:
+                    // the RHS evaluated to a zeroed container instead of the
+                    // members. Register the same struct metadata here too.
+                    self.register_formal_type_metadata(
+                        &port.name.name,
+                        &port.data_type,
+                        port.dimensions.is_empty(),
+                    );
+                    output_bindings.extend(backs);
+                    queue_writebacks.append(&mut self.pending_struct_coll_wb);
+                    continue;
                 }
                 if let Some((store, caller)) = self.bind_queue_param(
                     &port.name.name,
