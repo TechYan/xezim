@@ -216,3 +216,64 @@ endmodule
         .collect();
     assert_eq!(lines, ["T|fill 8 1 23 41", "T|adjust 2 23 24 63"]);
 }
+
+/// §7.2.2, §7.5, §7.10: saving a structure under a dynamic array
+/// element copies its queue, including an empty replacement.
+#[test]
+fn copy_nested_structure_into_dynamic_array_element() {
+    let src = r#"
+package paints;
+  typedef struct { int label; byte shades[$]; } sample_t;
+  typedef struct { sample_t card; } page_t;
+  class catalog;
+    page_t pages[];
+    function new;
+      pages = new[2];
+    endfunction
+    function void save(int pos, sample_t s);
+      pages[pos].card = s;
+    endfunction
+    function void show(int pos);
+      $display("T|card %0d %0d %0d",pos,pages[pos].card.label,pages[pos].card.shades.size());
+      if (pages[pos].card.shades.size())
+        $display("T|shade %0d",pages[pos].card.shades[0]);
+    endfunction
+  endclass
+endpackage
+module top;
+  import paints::*;
+  initial begin
+    catalog c;
+    sample_t s;
+    c = new;
+    s.label = 7;
+    s.shades.push_back(21);
+    c.save(0,s);
+    s.label = 8;
+    s.shades[0] = 43;
+    c.save(1,s);
+    s.shades.delete();
+    c.show(0);
+    c.show(1);
+    c.save(0,s);
+    c.show(0);
+  end
+endmodule
+"#;
+    let result = xezim::simulate(src, 100).unwrap();
+    let lines: Vec<_> = result
+        .output
+        .iter()
+        .map(|line| line.message.trim())
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "T|card 0 7 1",
+            "T|shade 21",
+            "T|card 1 8 1",
+            "T|shade 43",
+            "T|card 0 8 0",
+        ]
+    );
+}
