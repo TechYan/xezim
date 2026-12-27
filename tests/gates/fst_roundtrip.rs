@@ -940,3 +940,103 @@ fn fst_repack_through_a_symbolic_link() {
     assert!(leftovers.is_empty(), "temporary files left: {leftovers:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Force frequent value-change blocks without mutating other tests' environment.
+fn frequent_blocks(tag: &str, source: &str, inline: bool) -> (Fst, Vec<u8>) {
+    let dir = std::env::temp_dir().join(format!(
+        "xezim_fst_blocks_{}_{}_{}",
+        tag,
+        std::process::id(),
+        inline
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let design = dir.join("top.sv");
+    let dump = dir.join("trace.fst");
+    std::fs::write(&design, source).unwrap();
+    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_xezim"));
+    command
+        .current_dir(&dir)
+        .env("XEZIM_FST_FLUSH_SECS", "0.00000001")
+        .env_remove("XEZIM_FST_STAGE")
+        .env_remove("XEZIM_DUMP_INLINE");
+    if inline {
+        command.env("XEZIM_DUMP_INLINE", "1");
+    }
+    let out = command
+        .args(["--simulate", "--no-cache", "-s", "top", "--fst"])
+        .arg(&dump)
+        .arg(&design)
+        .output()
+        .expect("run xezim");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let result = (decode(&dump), std::fs::read(&dump).unwrap());
+    std::fs::remove_dir_all(dir).unwrap();
+    result
+}
+
+/// §4.4, §14.16: a zero-skew clocking output can follow its edge in
+/// another scheduler region. Both changes belong to the same time slot.
+#[test]
+fn clocking_outputs_survive_periodic_fst_flushes() {
+    let src = r#"
+interface port(input bit clk);
+  bit [7:0] code;
+  clocking tx @(posedge clk);
+    default output #0;
+    output code;
+  endclocking
+endinterface
+module top;
+  bit clk;
+  port bus(clk);
+  always #1 clk = !clk;
+  initial begin
+    for (int step = 1; step <= 96; step++) begin
+      @(bus.tx);
+      bus.tx.code <= step;
+    end
+    #2 $finish;
+  end
+endmodule
+"#;
+    for inline in [true, false] {
+        let (fst, _) = frequent_blocks("clock", src, inline);
+        let values = fst.timeline("top.bus.code");
+        assert_eq!(values.len(), 97, "inline={inline}");
+        for (step, sample) in values.iter().enumerate().skip(1) {
+            assert_eq!(sample, &(2 * step as u64 - 1, format!("{step:08b}")));
+        }
+    }
+}
+
+/// A reader may stop at the first SKIP marker, even a nonempty one.
+/// Put many small blocks through the page-aligned crash-safe publisher.
+#[test]
+fn page_padding_never_marks_the_end_of_a_finished_dump() {
+    let src = r#"
+module top;
+  bit [15:0] x, done;
+  initial begin
+    repeat (16384) #1 x = x + 1;
+    $finish;
+  end
+  final done = 1;
+endmodule
+"#;
+    let (fst, bytes) = frequent_blocks("pages", src, true);
+    let mut offset = 0;
+    while offset < bytes.len() {
+        assert_ne!(bytes[offset], 255, "unexpected SKIP at offset {offset}");
+        let len = u64::from_be_bytes(bytes[offset + 1..offset + 9].try_into().unwrap());
+        assert!(len >= 8);
+        offset += 1 + len as usize;
+    }
+    assert_eq!(offset, bytes.len());
+    assert_eq!(fst.end_time, 16384);
+    assert_eq!(fst.timeline("top.x").len(), 16385);
+    assert_eq!(fst.timeline("top.done").last().unwrap().0, 16384);
+}
