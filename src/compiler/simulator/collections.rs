@@ -6144,6 +6144,15 @@ impl Simulator {
         {
             return false;
         }
+        let save = self.queue_snapshot(name, take);
+        let mut key = self.queue_name_pool.pop().unwrap_or_default();
+        key.clear();
+        key.push_str(name);
+        self.queue_frame_saves.last_mut().unwrap().push((key, save));
+        true
+    }
+
+    fn queue_snapshot(&mut self, name: &str, take: bool) -> QueueLocalSave {
         let mut size_key = std::mem::take(&mut self.queue_key_scratch);
         size_key.clear();
         size_key.push_str(name);
@@ -6157,8 +6166,9 @@ impl Simulator {
             signals.push((size_key.clone(), v.clone()));
         }
         self.queue_key_scratch = size_key;
-        let save = if take {
+        if take {
             QueueLocalSave {
+                member_slot: None,
                 signals,
                 arrays_entry: class_metadata!(self.module.arrays, remove(name)),
                 was_dynamic: class_metadata!(self.module.dynamic_arrays, remove(name)),
@@ -6172,6 +6182,7 @@ impl Simulator {
             }
         } else {
             QueueLocalSave {
+                member_slot: None,
                 signals,
                 arrays_entry: self.array_bounds_opt(name),
                 was_dynamic: self.has_dynamic_array(name),
@@ -6183,12 +6194,7 @@ impl Simulator {
                 width_only: false,
                 assoc_table: self.assoc_tables.get(name).cloned(),
             }
-        };
-        let mut key = self.queue_name_pool.pop().unwrap_or_default();
-        key.clear();
-        key.push_str(name);
-        self.queue_frame_saves.last_mut().unwrap().push((key, save));
-        true
+        }
     }
 
     /// A fresh local declaration shadows any prior global-scoped collection
@@ -6303,6 +6309,201 @@ impl Simulator {
         self.exec_statement(&assign);
     }
 
+    /// §6.21: automatic structure leaves live in the local frame. The
+    /// collection payload and its bounds live in the signal and type tables
+    /// under a dotted path, so park them when the owning process yields.
+    pub(super) fn park_struct_members(&mut self) {
+        if self.queue_frame_saves.is_empty() {
+            return;
+        }
+        let mut frames = std::mem::take(&mut self.queue_frame_saves);
+        // Reveal each caller before saving it, including recursive calls.
+        for frame in frames.iter_mut().rev() {
+            self.park_member_bindings(frame);
+        }
+        self.queue_frame_saves = frames;
+    }
+
+    pub(super) fn park_member_bindings(&mut self, bindings: &mut [(String, QueueLocalSave)]) {
+        for (name, save) in bindings {
+            if let Some(mut binding) = save.member_slot.take() {
+                binding
+                    .slot
+                    .0
+                    .replace(Some(Box::new(self.queue_snapshot(name, true))));
+                self.install_queue_snapshot(name, std::mem::take(save));
+                self.unbind_member_type(name, &mut binding);
+                save.member_slot = Some(binding);
+            }
+        }
+    }
+
+    pub(super) fn resume_struct_members(&mut self) {
+        if self.queue_frame_saves.is_empty() {
+            return;
+        }
+        let mut frames = std::mem::take(&mut self.queue_frame_saves);
+        for frame in &mut frames {
+            self.resume_member_bindings(frame);
+        }
+        self.queue_frame_saves = frames;
+    }
+
+    pub(super) fn resume_member_bindings(&mut self, bindings: &mut [(String, QueueLocalSave)]) {
+        for (name, save) in bindings {
+            if let Some(mut binding) = save.member_slot.take() {
+                if let Some(live) = binding.slot.0.take() {
+                    *save = self.queue_snapshot(name, true);
+                    self.install_queue_snapshot(name, *live);
+                }
+                // A child inherits the declaration, but not the parent's
+                // obligation to put back a different process's metadata.
+                binding.displaced = None;
+                if let Some(ty) = &binding.declared
+                    && let Some((root, _)) = name.split_once('.')
+                    && !self
+                        .module
+                        .var_decl_types
+                        .get_shared(root)
+                        .is_some_and(|t| Rc::ptr_eq(t, ty))
+                {
+                    binding.displaced = Some(class_metadata!(
+                        self.module.var_decl_types,
+                        insert_shared(root.to_string(), Rc::clone(ty))
+                    ));
+                }
+                save.member_slot = Some(binding);
+            }
+        }
+    }
+
+    fn unbind_member_type(&mut self, name: &str, binding: &mut super::call_frames::MemberBinding) {
+        if let Some(previous) = binding.displaced.take()
+            && let Some((root, _)) = name.split_once('.')
+            && let Some(ty) = &binding.declared
+            && self
+                .module
+                .var_decl_types
+                .get_shared(root)
+                .is_some_and(|t| Rc::ptr_eq(t, ty))
+        {
+            if let Some(previous) = previous {
+                class_metadata!(
+                    self.module.var_decl_types,
+                    insert_shared(root.to_string(), previous)
+                );
+            } else {
+                class_metadata!(self.module.var_decl_types, remove(root));
+            }
+        }
+    }
+
+    pub(super) fn finish_member_binding(&mut self, name: &str, mut save: QueueLocalSave) {
+        // §9.3.2: a join_none child can still own the declaration after
+        // the enclosing scope returns, before the child runs even once.
+        if let Some(binding) = &mut save.member_slot {
+            if Rc::strong_count(&binding.slot.0) > 1 {
+                binding
+                    .slot
+                    .0
+                    .replace(Some(Box::new(self.queue_snapshot(name, true))));
+            }
+            self.unbind_member_type(name, binding);
+        }
+        self.install_queue_snapshot(name, save);
+    }
+
+    fn install_queue_snapshot(&mut self, name: &str, save: QueueLocalSave) {
+        let mut size_key = std::mem::take(&mut self.queue_key_scratch);
+        size_key.clear();
+        size_key.push_str(name);
+        size_key.push_str(".size");
+        for k in self.sig_elem_keys(name) {
+            self.sig_remove(&k);
+        }
+        self.sig_remove(&size_key);
+        self.queue_key_scratch = size_key;
+        // Restore the caller's collection registration AND signals. A
+        // nested method that declared a local of the same name (e.g. its
+        // own `int p`) removed the caller's queue from `module.*`; without
+        // restoring it, the caller's subsequent queue operations
+        // (`delete`, element reads, `.size` fallbacks) silently no-op.
+        let QueueLocalSave {
+            signals,
+            arrays_entry,
+            was_dynamic,
+            was_queue,
+            was_descending,
+            queue_max,
+            width,
+            assoc_entry,
+            width_only: _,
+            member_slot: _,
+            assoc_table,
+        } = save;
+        for (k, v) in signals {
+            self.sig_insert(k, v);
+        }
+        match arrays_entry {
+            Some(entry) => {
+                class_metadata!(self.module.arrays, insert(name.to_owned(), entry));
+            }
+            None => {
+                class_metadata!(self.module.arrays, remove(name));
+            }
+        }
+        if was_dynamic {
+            class_metadata!(self.module.dynamic_arrays, insert(name.to_owned()));
+        } else {
+            class_metadata!(self.module.dynamic_arrays, remove(name));
+        }
+        if was_queue {
+            class_metadata!(self.module.queue_vars, insert(name.to_owned()));
+        } else {
+            class_metadata!(self.module.queue_vars, remove(name));
+        }
+        if was_descending {
+            class_metadata!(self.module.descending_arrays, insert(name.to_owned()));
+        } else {
+            class_metadata!(self.module.descending_arrays, remove(name));
+        }
+        match queue_max {
+            Some(m) => {
+                class_metadata!(self.module.queue_max_sizes, insert(name.to_owned(), m));
+            }
+            None => {
+                class_metadata!(self.module.queue_max_sizes, remove(name));
+            }
+        }
+        match width {
+            Some(w) => match self.widths.get_mut(name) {
+                Some(slot) => *slot = w,
+                None => {
+                    self.widths.insert(name.to_owned(), w);
+                }
+            },
+            None => {
+                self.widths.remove(name);
+            }
+        }
+        match assoc_entry {
+            Some(k) => {
+                class_metadata!(self.module.associative_arrays, insert(name.to_owned(), k));
+            }
+            None => {
+                class_metadata!(self.module.associative_arrays, remove(name));
+            }
+        }
+        match assoc_table {
+            Some(t) => {
+                class_metadata!(self.assoc_tables, insert(name.to_owned(), t));
+            }
+            None => {
+                class_metadata!(self.assoc_tables, remove(name));
+            }
+        }
+    }
+
     /// Pop the top queue-local save frame and restore every snapshotted name:
     /// drop the callee's current `name.size`/`name[...]` entries and re-insert
     /// the caller's saved ones, AND restore the caller's `module.*` collection
@@ -6317,7 +6518,6 @@ impl Simulator {
         // The popped frame is owned, so iterating it holds no borrow of
         // `self`.
         let mut frame = frame;
-        let mut size_key = std::mem::take(&mut self.queue_key_scratch);
         for (name, save) in frame.drain(..) {
             if save.width_only {
                 match save.width {
@@ -6336,96 +6536,11 @@ impl Simulator {
                 }
                 continue;
             }
-            size_key.clear();
-            size_key.push_str(&name);
-            size_key.push_str(".size");
-            for k in self.sig_elem_keys(&name) {
-                self.sig_remove(&k);
-            }
-            self.sig_remove(&size_key);
-            // Restore the caller's collection registration AND signals. A
-            // nested method that declared a local of the same name (e.g. its
-            // own `int p`) removed the caller's queue from `module.*`; without
-            // restoring it, the caller's subsequent queue operations
-            // (`delete`, element reads, `.size` fallbacks) silently no-op.
-            let QueueLocalSave {
-                signals,
-                arrays_entry,
-                was_dynamic,
-                was_queue,
-                was_descending,
-                queue_max,
-                width,
-                assoc_entry,
-                width_only: _,
-                assoc_table,
-            } = save;
-            for (k, v) in signals {
-                self.sig_insert(k, v);
-            }
-            match arrays_entry {
-                Some(entry) => {
-                    class_metadata!(self.module.arrays, insert(name.clone(), entry));
-                }
-                None => {
-                    class_metadata!(self.module.arrays, remove(&name));
-                }
-            }
-            if was_dynamic {
-                class_metadata!(self.module.dynamic_arrays, insert(name.clone()));
-            } else {
-                class_metadata!(self.module.dynamic_arrays, remove(&name));
-            }
-            if was_queue {
-                class_metadata!(self.module.queue_vars, insert(name.clone()));
-            } else {
-                class_metadata!(self.module.queue_vars, remove(&name));
-            }
-            if was_descending {
-                class_metadata!(self.module.descending_arrays, insert(name.clone()));
-            } else {
-                class_metadata!(self.module.descending_arrays, remove(&name));
-            }
-            match queue_max {
-                Some(m) => {
-                    class_metadata!(self.module.queue_max_sizes, insert(name.clone(), m));
-                }
-                None => {
-                    class_metadata!(self.module.queue_max_sizes, remove(&name));
-                }
-            }
-            match width {
-                Some(w) => match self.widths.get_mut(name.as_str()) {
-                    Some(slot) => *slot = w,
-                    None => {
-                        self.widths.insert(name.clone(), w);
-                    }
-                },
-                None => {
-                    self.widths.remove(&name);
-                }
-            }
-            match assoc_entry {
-                Some(k) => {
-                    class_metadata!(self.module.associative_arrays, insert(name.clone(), k));
-                }
-                None => {
-                    class_metadata!(self.module.associative_arrays, remove(&name));
-                }
-            }
-            match assoc_table {
-                Some(t) => {
-                    class_metadata!(self.assoc_tables, insert(name.clone(), t));
-                }
-                None => {
-                    class_metadata!(self.assoc_tables, remove(&name));
-                }
-            }
+            self.finish_member_binding(&name, save);
             if self.queue_name_pool.len() < 64 {
                 self.queue_name_pool.push(name);
             }
         }
-        self.queue_key_scratch = size_key;
         if self.queue_save_pool.len() < 64 && frame.capacity() <= 32 {
             self.queue_save_pool.push(frame);
         }

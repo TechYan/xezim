@@ -124,6 +124,7 @@ impl Simulator {
         // The ref stacks leave with the context; nothing can redirect until
         // a context is restored or a new ref frame is pushed.
         self.ref_redirect_hot = false;
+        self.park_struct_members();
         ProcessContext {
             this_stack: std::mem::take(&mut self.this_stack),
             local_stack: std::mem::take(&mut self.local_stack),
@@ -175,6 +176,7 @@ impl Simulator {
         self.ref_identity_stack = ctx.ref_identity_stack;
         self.refresh_ref_redirect_hot();
         self.queue_frame_saves = ctx.queue_frame_saves;
+        self.resume_struct_members();
         self.task_cleanup = ctx.task_cleanup;
         self.local_dyn = ctx.local_dyn;
         self.formal_dyn = ctx.formal_dyn;

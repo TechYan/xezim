@@ -112,10 +112,13 @@ use serde::ser::{SerializeSeq, Serializer};
 // 0x5d adds the sparse INTERCONNECT rise delays.
 // 0x5e adds the saved queue marker to QueueLocalSave (§6.21, §7.10).
 // 0x5f retains edges pending Observed sampling in ClockingTick (§14.13).
-const MAGIC: &[u8; 8] = b"XZCKPT\x00\x5f";
+// 0x60 parks automatic structure collections and their block shadows.
+const MAGIC: &[u8; 8] = b"XZCKPT\x00\x60";
 
 #[derive(Default)]
 struct Session {
+    saved_members: HashMap<usize, usize>,
+    restored_members: HashMap<usize, super::call_frames::MemberSlot>,
     /// Saving: the address of each list written so far, to its number.
     saved: HashMap<usize, u32>,
     /// Saving: each statement address of the lists written so far, to its
@@ -132,6 +135,39 @@ struct Session {
 
 thread_local! {
     static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) };
+}
+
+// §9.3.2: plain Rc serialization would split a captured declaration into
+// independent copies. Use a checkpoint-local number, never a host address.
+impl serde::Serialize for super::call_frames::MemberSlot {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let id = SESSION.with(|s| {
+            let mut session = s.borrow_mut();
+            let ids = &mut session.as_mut()?.saved_members;
+            let next = ids.len();
+            Some(
+                *ids.entry(std::rc::Rc::as_ptr(&self.0) as usize)
+                    .or_insert(next),
+            )
+        });
+        serde::Serialize::serialize(&(id, &*self.0.borrow()), serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for super::call_frames::MemberSlot {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let (id, data): (Option<usize>, Option<Box<QueueLocalSave>>) =
+            Deserialize::deserialize(deserializer)?;
+        let slot = Self(std::rc::Rc::new(std::cell::RefCell::new(data)));
+        Ok(SESSION.with(|s| {
+            let mut session = s.borrow_mut();
+            if let (Some(id), Some(session)) = (id, session.as_mut()) {
+                session.restored_members.entry(id).or_insert(slot).clone()
+            } else {
+                slot
+            }
+        }))
+    }
 }
 
 /// Whether a checkpoint is being written or read on this thread.

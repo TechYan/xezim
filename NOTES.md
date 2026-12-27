@@ -14,6 +14,10 @@ For this branch, check out the matching `compat/sv-uvm-20261226` branch of
 changes cover multi-event clocking blocks, instance-specific type parameters
 and unpacked array bounds. Regenerate cached designs and checkpoints.
 
+- Automatic structures retain their queues, dynamic arrays and associative
+  entries while their task is suspended. Fork children share the enclosing
+  declaration, including after `join_none`. The new checkpoint format
+  preserves those bindings. Regenerate earlier checkpoints (§6.21, §9.3.2).
 - `--early-clockvars` or `XEZIM_EARLY_CLOCKVARS=1` publishes inputs with a
   nonzero skew (including `#1step`) before raw clock edge readers run.
   By default, raw edge readers see the previous sample. Explicit `#0`

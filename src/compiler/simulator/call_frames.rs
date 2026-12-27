@@ -327,6 +327,8 @@ pub(super) struct BlockScopeSave {
     /// declarations shadow, moved aside so the inner declaration cannot
     /// clean the outer storage up.
     pub(super) dyn_shadowed: Vec<(String, String)>,
+    /// §6.21: queue, dynamic and associative members of a shadowed struct.
+    pub(super) member_shadows: Vec<(String, QueueLocalSave)>,
     /// `(depth, len)` of `static_local_syncs` at entry when the block
     /// declares a `static` variable.
     pub(super) static_mark: Option<(usize, usize)>,
@@ -444,6 +446,9 @@ pub(crate) enum ReturnPatternType {
 /// silent no-ops (IEEE 1800-2023 §6.21 automatic-variable per-invocation storage).
 #[derive(Clone, Default, Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct QueueLocalSave {
+    /// While active, this frame holds the displaced binding. On suspension
+    /// the member's own contents move into the slot shared by fork children.
+    pub(super) member_slot: Option<Box<MemberBinding>>,
     pub(super) signals: Vec<(String, Value)>,
     pub(super) arrays_entry: Option<(i64, i64, u32)>,
     pub(super) was_dynamic: bool,
@@ -463,3 +468,21 @@ pub(super) struct QueueLocalSave {
     pub(super) width_only: bool,
     pub(super) assoc_table: Option<super::assoc_store::AssocTable>,
 }
+
+/// §6.21: the first collection of a declaration also carries its root
+/// type. A detached child may outlive the call's declaration metadata.
+/// The displaced type belongs to this binding, never to its siblings.
+#[derive(Clone, Default, Debug, serde::Serialize, serde::Deserialize)]
+pub(super) struct MemberBinding {
+    pub(super) slot: MemberSlot,
+    pub(super) declared: Option<Rc<DataType>>,
+    pub(super) displaced: Option<Option<Rc<DataType>>>,
+}
+
+/// §6.21, §9.3.2: fork children capture the same automatic declaration.
+/// Separate invocations and declarations get separate slots. A parked
+/// value contains plain collection data and no back-reference to the slot.
+#[derive(Clone, Default, Debug)]
+pub(super) struct MemberSlot(
+    pub(super) std::rc::Rc<std::cell::RefCell<Option<Box<QueueLocalSave>>>>,
+);

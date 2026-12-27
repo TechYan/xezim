@@ -2824,6 +2824,15 @@ impl Simulator {
                 // An unpacked-struct local: its `<name>.` marker and leaves.
                 let marker = format!("{}.", nm);
                 if frame.contains_key(&marker) {
+                    // §6.21: a nested declaration in the same call frame
+                    // must own its own member saves until block exit.
+                    if let Some(saves) = self.queue_frame_saves.last_mut() {
+                        for i in (0..saves.len()).rev() {
+                            if saves[i].1.member_slot.is_some() && saves[i].0.starts_with(&marker) {
+                                sv.member_shadows.push(saves.remove(i));
+                            }
+                        }
+                    }
                     for (k, v) in frame.iter() {
                         if k.starts_with(&marker) && !sv.shadowed.iter().any(|(n, _)| n == k) {
                             sv.shadowed.push((k.clone(), v.clone()));
@@ -2835,6 +2844,8 @@ impl Simulator {
         if !sv.ref_shadowed.is_empty() {
             self.refresh_ref_redirect_hot();
         }
+        // A sibling may access the hidden declaration while we wait.
+        self.park_member_bindings(&mut sv.member_shadows);
         Some(sv)
     }
 
@@ -2901,6 +2912,27 @@ impl Simulator {
                 if plain && d.dimensions.is_empty() {
                     continue;
                 }
+                // Restore collection members at the end of their lexical
+                // scope, even when the surrounding task keeps running.
+                if self
+                    .queue_frame_saves
+                    .last()
+                    .is_some_and(|saves| !saves.is_empty())
+                {
+                    let mut saves = self.queue_frame_saves.pop().unwrap();
+                    for i in (0..saves.len()).rev() {
+                        if saves[i].1.member_slot.is_some()
+                            && saves[i]
+                                .0
+                                .strip_prefix(nm)
+                                .is_some_and(|rest| rest.starts_with('.'))
+                        {
+                            let (name, saved) = saves.remove(i);
+                            self.finish_member_binding(&name, saved);
+                        }
+                    }
+                    self.queue_frame_saves.push(saves);
+                }
                 let gone = self.local_dyn.last_mut().and_then(|ld| {
                     ld.iter()
                         .rposition(|(k, _)| k == nm)
@@ -2915,6 +2947,12 @@ impl Simulator {
             let frame = frame.make_mut();
             for (k, v) in sv.shadowed.drain(..) {
                 frame.insert(k, v);
+            }
+        }
+        if !sv.member_shadows.is_empty() {
+            self.resume_member_bindings(&mut sv.member_shadows);
+            if let Some(frame) = self.queue_frame_saves.last_mut() {
+                frame.extend(sv.member_shadows.into_iter().rev());
             }
         }
         if !sv.dyn_shadowed.is_empty() {

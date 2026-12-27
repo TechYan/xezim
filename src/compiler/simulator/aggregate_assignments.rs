@@ -6021,9 +6021,18 @@ impl Simulator {
         base: &str,
         su: &crate::ast::types::StructUnionType,
     ) {
+        let mut declared = self.module.var_decl_types.get_shared(base).cloned();
         for (sfx, kind, dt, sk) in self.struct_coll_members(su) {
             let n = format!("{}.{}", base, sfx);
             self.snapshot_queue_local(&n);
+            if let Some((_, saved)) = self
+                .queue_frame_saves
+                .last_mut()
+                .and_then(|frame| frame.iter_mut().find(|(key, _)| key == &n))
+            {
+                let binding = saved.member_slot.get_or_insert_with(Default::default);
+                binding.declared = declared.take();
+            }
             self.register_struct_member_coll_as(&n, kind, &dt, sk);
             self.clear_coll(&n, kind);
         }
