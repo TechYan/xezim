@@ -235,7 +235,11 @@ endmodule
 "#;
     for instance in ["hub", "other"] {
         let result = simulate(&src.replace("IF_NAME", instance), 100).unwrap();
-        let lines: Vec<_> = result.output.iter().map(|line| line.message.trim()).collect();
+        let lines: Vec<_> = result
+            .output
+            .iter()
+            .map(|line| line.message.trim())
+            .collect();
         assert_eq!(
             lines,
             [
@@ -289,7 +293,11 @@ endmodule
 "#;
     for name in ["path", "port"] {
         let result = simulate(&src.replace("path", name), 100).unwrap();
-        let lines: Vec<_> = result.output.iter().map(|line| line.message.trim()).collect();
+        let lines: Vec<_> = result
+            .output
+            .iter()
+            .map(|line| line.message.trim())
+            .collect();
         assert_eq!(lines, ["T|out 2 a53b 6 1 7 10"], "{name}");
     }
 }
