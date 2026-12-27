@@ -82,3 +82,42 @@ fn a_local_member_and_an_interface_port_can_share_a_dotted_name() {
         .replace("r.tap = press.meter;", "r.tap = press;");
     check(&source, "T|read 9 b5 5a 1");
 }
+
+#[test]
+fn an_instance_signal_keeps_its_layout_while_a_task_is_suspended() {
+    let source = r#"
+typedef struct packed { logic [6:0] shade; logic done; } ink_t;
+typedef struct { int layer; } card_t;
+module booth;
+  wire ink_t line = 8'hb5;
+endmodule
+module top;
+  booth press();
+  task automatic a();
+    int press = 9;
+    #3;
+    $display("T|a %0d", press);
+  endtask
+  task automatic b();
+    card_t press;
+    press.layer = 6;
+    #4;
+    $display("T|b %0d", press.layer);
+  endtask
+  initial begin
+    fork
+      a();
+      begin #1; b(); end
+      begin
+        #4;
+        $display("T|line %h %h %b", press.line, press.line.shade, press.line.done);
+      end
+    join
+    $finish;
+  end
+endmodule
+"#;
+    let sim = xezim::simulate(source, 100).expect("simulation");
+    let lines: Vec<_> = sim.output.iter().map(|line| line.message.trim()).collect();
+    assert_eq!(lines, ["T|a 9", "T|line b5 5a 1", "T|b 6"]);
+}
