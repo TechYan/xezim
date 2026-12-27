@@ -196,3 +196,37 @@ endmodule
     assert_eq!(restored, want, "{err}");
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// §6.21, §9.3.2: the enclosing task has returned, but both children
+/// still share its automatic structure and the queue inside it.
+#[test]
+fn detached_children_share_an_automatic_member_after_a_restore() {
+    let src = r#"`timescale 1ns/1ns
+module tb;
+  typedef struct { int tag; int q[$]; } box_t;
+  bit marker;
+  task automatic collect();
+    box_t sample;
+    sample.tag = 6;
+    sample.q.push_back(7);
+    fork
+      begin #2; sample.q.push_back(11); end
+      begin
+        #4;
+        $display("R %0d %0d %0d %0d", sample.tag, sample.q.size(), sample.q[0], sample.q[1]);
+      end
+    join_none
+  endtask
+  initial begin
+    collect();
+    #1 marker = 1;
+    #6 $finish;
+  end
+endmodule
+"#;
+    let (full, saved, restored, err) = save_and_restore("members", src, "1ns");
+    assert_eq!(full, ["R 6 2 7 11"]);
+    assert_eq!(saved, full, "saving must not change the run");
+    assert!(err.contains("restored"), "{err}");
+    assert_eq!(restored, full, "{err}");
+}
