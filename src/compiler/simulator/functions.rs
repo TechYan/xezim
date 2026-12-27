@@ -285,12 +285,35 @@ impl Simulator {
                     assoc_params.push((param, caller, is_out, prior));
                     continue;
                 }
+                // §6.18, §6.20.3, §13.5.1: resolve dimensions on the type
+                // before binding an unpacked struct as a single value.
+                // §26.3: keep the formal's package qualifier. A same-named
+                // typedef in the caller may have a different shape.
+                let type_dims = if port.dimensions.is_empty()
+                    && let DataType::TypeReference {
+                        name, dimensions, ..
+                    } = &port.data_type
+                    && dimensions.is_empty()
+                {
+                    let concrete = if name.scopes.is_empty() {
+                        self.resolve_type_param_binding(&name.name.name)
+                    } else {
+                        Some(name.qualified())
+                    };
+                    self.module
+                        .typedef_unpacked_dims
+                        .get(concrete.as_ref().unwrap_or(&name.name.name))
+                        .cloned()
+                } else {
+                    None
+                };
+                let eff_dims = type_dims.as_deref().unwrap_or(&port.dimensions);
                 // §13.5.2: bind member-wise, and for an output/inout/ref struct
                 // formal record the copy-back — only the copy-IN existed, so a
                 // function taking `output pkt_t p` left the caller's variable
                 // untouched. An ARRAY of structs is not this case: it belongs to
                 // the array binder below, which copies element by element.
-                if port.dimensions.is_empty() {
+                if eff_dims.is_empty() {
                     if let Some(backs) = self.bind_unpacked_struct_formal(
                         &port.name.name,
                         &port.data_type,
@@ -315,34 +338,9 @@ impl Simulator {
                         continue;
                     }
                 }
-            }
-            if let Some(actual) = actual {
-                // §6.18/§6.20.3: a typedef'd (or type-param-bound) formal
-                // carries its unpacked dims on the TYPE, not the port —
-                // `function void set(my_array_t val)` bound as a scalar.
-                let eff_dims: Vec<crate::ast::types::UnpackedDimension> =
-                    if port.dimensions.is_empty() {
-                        if let crate::ast::types::DataType::TypeReference { name, .. } =
-                            &port.data_type
-                        {
-                            let tn = &name.name.name;
-                            let concrete = self
-                                .resolve_type_param_binding(tn)
-                                .unwrap_or_else(|| tn.clone());
-                            self.module
-                                .typedef_unpacked_dims
-                                .get(&concrete)
-                                .cloned()
-                                .unwrap_or_default()
-                        } else {
-                            Vec::new()
-                        }
-                    } else {
-                        port.dimensions.clone()
-                    };
                 if let Some((store, caller)) = self.bind_queue_param(
                     &port.name.name,
-                    &eff_dims,
+                    eff_dims,
                     port.dimensions.is_empty(),
                     actual,
                     &port.data_type,

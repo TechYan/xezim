@@ -14,6 +14,10 @@ For this branch, check out the matching `compat/sv-uvm-20261226` branch of
 changes cover multi-event clocking blocks, instance-specific type parameters
 and unpacked array bounds. Regenerate cached designs and checkpoints.
 
+- Subroutine arguments use the unpacked dimensions of the formal type
+  before deciding whether to copy one structure or a collection. A
+  package-qualified structure remains a scalar even if a local array
+  type uses the same name (§6.18, §13.5.1, §26.3).
 - Nets declared with a parameterized class typedef now use the same
   specialization for the full width, packed field offsets and fixed
   array dimensions. A port declared via `type(net)` sees the same
