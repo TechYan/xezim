@@ -121,3 +121,58 @@ end endmodule
     Fixture::new(&[("p.sv", package), ("local.sv", &top)])
         .check_all_paths(&["p.sv", "local.sv"], &["T|nominal|1|0"]);
 }
+
+/// §6.8, §7.2.1, §7.5.1, §8.25. A member named through a typedef of a
+/// specialization keeps its declared width when a new process reads the
+/// design. The unrelated class makes a lookup by bare member name ambiguous.
+#[test]
+fn specialized_field_of_a_new_page_survives_a_design_round_trip() {
+    let source = r#"
+package printshop;
+  class press #(int W = 3);
+    typedef struct packed { logic [W-1:0] tint; logic [7:0] ink; } stamp;
+  endclass
+  typedef press#(45) mural;
+  typedef struct { mural::stamp design_value; int slot; } draft;
+  class album;
+    typedef struct { mural::stamp art; int number; } page;
+    page pages[];
+    function void save(const ref draft d);
+      int i = d.slot;
+      pages[i].number = i;
+      pages[i].art = d.design_value;
+      $display("T|copy %0d %h %h", $bits(pages[i].art), pages[i].art, pages[i].art.tint);
+    endfunction
+    function void test();
+      draft d;
+      pages = new[2];
+      $display("T|blank %0d %b", $bits(pages[1].art), $isunknown(pages[1].art));
+      pages[1].art = 53'h123456789abcde;
+      $display("T|print %0d %h %h %h", $bits(pages[1].art),
+               pages[1].art, pages[1].art.tint, pages[1].art.ink);
+      d.slot = 0;
+      d.design_value = 53'h1acb0076554433;
+      save(d);
+    endfunction
+  endclass
+endpackage
+class label;
+  typedef int stamp;
+endclass
+module top;
+  import printshop::*;
+  initial begin
+    album a = new;
+    a.test();
+  end
+endmodule
+"#;
+    Fixture::new(&[("input.sv", source)]).check_all_paths(
+        &["input.sv"],
+        &[
+            "T|blank 53 1",
+            "T|print 53 123456789abcde 123456789abc de",
+            "T|copy 53 1acb0076554433 1acb00765544",
+        ],
+    );
+}
