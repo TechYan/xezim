@@ -14,6 +14,9 @@ For this branch, check out the matching `compat/sv-uvm-20261226` branch of
 changes cover multi-event clocking blocks, instance-specific type parameters
 and unpacked array bounds. Regenerate cached designs and checkpoints.
 
+- FST dumps keep changes from the same timestamp in one value block, so
+  periodic flushes retain clocking drives (§4.4, §14.16). Page alignment
+  uses empty blackout sections that readers can skip without ending the trace.
 - A local queue inside an automatic structure no longer overwrites elements
   of a same-named module structure. Detached fork children retain the
   declared type for `$typename` (§6.21, §9.3.2, §20.6.1).

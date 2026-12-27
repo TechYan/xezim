@@ -302,6 +302,11 @@ enum Mode {
 
 pub struct FstSink {
     mode: Mode,
+    // §4.4, §14.16: NBA, clocking drives and callbacks can contribute
+    // separate batches at the same time. A flushed block cannot accept
+    // another change at its last timestamp. Hold only the current slot
+    // here so no worker, timer or size threshold can split it.
+    current: Option<FstTimestep>,
 }
 
 fn writer_main(mut w: Writer, rx: mpsc::Receiver<Msg>) {
@@ -399,6 +404,7 @@ impl FstSink {
     /// already in `body`.
     pub fn inline(body: FstBody, target: FstTarget, start_time: u64) -> Self {
         FstSink {
+            current: None,
             mode: Mode::Inline {
                 w: Box::new(Writer::new(body, target, start_time)),
                 posts: 0,
@@ -428,6 +434,7 @@ impl FstSink {
             .spawn(move || guard_main(s2))
             .ok();
         FstSink {
+            current: None,
             mode: Mode::Threaded {
                 shared,
                 writer: Some(writer),
@@ -436,7 +443,23 @@ impl FstSink {
         }
     }
 
-    pub fn post(&mut self, ts: FstTimestep) {
+    pub fn post(&mut self, mut ts: FstTimestep) {
+        if let Some(slot) = &mut self.current {
+            if slot.time == ts.time {
+                slot.changes.append(&mut ts.changes);
+                return;
+            }
+            self.end_slot();
+        }
+        self.current = Some(ts);
+    }
+
+    /// Make a completed slot available to the writer even if no more
+    /// changes arrive for a long time (a quiet design or a blocked call).
+    pub(super) fn end_slot(&mut self) {
+        let Some(ts) = self.current.take() else {
+            return;
+        };
         match &mut self.mode {
             Mode::Inline { w, posts } => {
                 w.apply(&ts);
@@ -460,6 +483,7 @@ impl FstSink {
     /// Durable flush: push everything buffered here to the worker and have it
     /// write a value-change block out.
     pub fn flush(&mut self) {
+        self.end_slot();
         match &mut self.mode {
             Mode::Inline { w, .. } => w.flush(),
             Mode::Threaded { shared, .. } => {
@@ -480,6 +504,7 @@ impl FstSink {
     }
 
     fn shut_down(&mut self) {
+        self.end_slot();
         match std::mem::replace(&mut self.mode, Mode::Done) {
             Mode::Inline { w, .. } => w.finish(),
             Mode::Threaded {
@@ -677,17 +702,18 @@ fn time_table_fix(payload: &[u8]) -> Option<TimeTableFix> {
 //   renaming it over the dump, so the path never holds a partial header.
 // - At the end the final header (end time and counts, one write inside the
 //   first page) goes in last, then the terminator is truncated away; the
-//   finished file is byte for byte what fst-writer would have written, with
-//   the time tables repaired.
+//   finished file contains the writer's blocks with repaired time tables
+//   and, where required, empty blackout sections for page alignment.
 //
 // The time-table repair now runs on each block in memory before it is
 // written, so the dump is never rewritten in place.
 
 /// Bytes of an empty SKIP block, the terminator every reader stops at.
 const TERMINATOR: [u8; 9] = [255, 0, 0, 0, 0, 0, 0, 0, 0];
-/// A SKIP block that skips nothing (its length counts only the length field):
-/// padding that moves a terminator off a page boundary.
-const PAD_SKIP: [u8; 9] = [255, 0, 0, 0, 0, 0, 0, 0, 8];
+/// Some readers stop at any SKIP, including one of length eight.
+/// A blackout section with a zero event count changes no dump state and
+/// still moves the next terminator entirely onto the following page.
+const PAD_BLACKOUT: [u8; 10] = [2, 0, 0, 0, 0, 0, 0, 0, 9, 0];
 const PAGE: u64 = 4096;
 /// Stage-to-dump copy buffer.
 const COPY_CHUNK: usize = 1 << 20;
@@ -699,9 +725,9 @@ const HEADER_BYTES: usize = 330;
 /// terminator's offset.
 fn terminator_at(at: u64) -> (Vec<u8>, u64) {
     if at % PAGE > PAGE - TERMINATOR.len() as u64 {
-        let mut v = PAD_SKIP.to_vec();
+        let mut v = PAD_BLACKOUT.to_vec();
         v.extend_from_slice(&TERMINATOR);
-        (v, at + PAD_SKIP.len() as u64)
+        (v, at + PAD_BLACKOUT.len() as u64)
     } else {
         (TERMINATOR.to_vec(), at)
     }

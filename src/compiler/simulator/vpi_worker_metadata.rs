@@ -89,6 +89,11 @@ pub(super) fn ticks_per_vpi_unit(tick_s: f64, unit: Option<i32>) -> f64 {
 impl Simulator {
     #[inline]
     pub(super) fn set_sim_time(&mut self, tick: u64) {
+        if let Some(sink) = self.fst_writer.as_mut()
+            && tick > self.time
+        {
+            sink.end_slot();
+        }
         self.time = tick;
         if let Some(clock) = &self.vpi_worker_metadata {
             clock.set_tick(tick);
