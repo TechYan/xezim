@@ -330,3 +330,81 @@ endmodule
 "#;
     assert_eq!(readings(src), ["T|retained 42 1 42", "T|retained 72 1 72"]);
 }
+
+/// §6.21, §7.10: preallocated cells of a hidden module queue must not
+/// receive an automatic field's writes, including the clears on deletion.
+#[test]
+fn automatic_fields_leave_module_array_cells_unchanged() {
+    let src = r#"
+module top;
+  typedef struct { int tag; int nums[$]; } box_t;
+  box_t item;
+  task automatic note(input int n, input int pause);
+    box_t item;
+    item.tag = n;
+    item.nums.push_back(n);
+    item.nums.push_back(n+1);
+    #pause;
+    $display("T|local %0d %0d %0d %0d",item.tag,item.nums.size(),item.nums[0],item.nums[1]);
+    item.nums.delete();
+  endtask
+  initial begin
+    item.tag = 9;
+    item.nums.push_back(81);
+    item.nums.push_back(82);
+    item.nums.push_back(83);
+    fork
+      note(13,3);
+      begin #1; note(21,4); end
+      begin
+        #2;
+        $display("T|other %0d %0d %0d %0d",item.tag,item.nums.size(),item.nums[0],item.nums[1]);
+      end
+    join
+    $display("T|after %0d %0d %0d %0d",item.tag,item.nums.size(),item.nums[0],item.nums[2]);
+    $finish;
+  end
+endmodule
+"#;
+    assert_eq!(
+        readings(src),
+        [
+            "T|other 9 3 81 82",
+            "T|local 13 2 13 14",
+            "T|local 21 2 21 22",
+            "T|after 9 3 81 83",
+        ]
+    );
+}
+
+/// §9.3.2, §20.6.1: the typedef of an automatic record remains visible
+/// to a fork child when the declaring call is no longer active.
+#[test]
+fn type_queries_in_a_detached_child_see_the_captured_typedef() {
+    let src = r#"
+module top;
+  typedef struct { int code; int counts[$]; } card;
+  task automatic register_one(input int mark);
+    card ticket;
+    string kind;
+    ticket.code=mark;
+    ticket.counts.push_back(mark);
+    kind=$typename(ticket);
+    fork
+      begin
+        #3;
+        $display("T|type %0d %0d %0d",ticket.code,kind==$typename(ticket),$typename(card)==$typename(ticket));
+      end
+    join_none
+  endtask
+  initial begin
+    register_one(42);
+    #1;
+    register_one(72);
+    #6;
+    $finish;
+  end
+endmodule
+"#;
+    assert_eq!(readings(src), ["T|type 42 1 1", "T|type 72 1 1"]);
+}
