@@ -4465,9 +4465,10 @@ impl Simulator {
         obj_name: &str,
     ) -> Option<std::borrow::Cow<'_, crate::ast::types::StructUnionType>> {
         use std::borrow::Cow;
-        // §7.2.2, §7.10: rows[k].group.items is a collection of the
-        // member's element type. Its root collection holds the outer row.
-        if obj_name.contains("].")
+        // §7.2.2, §7.10, §8.4: rows[k].group.items and a structure
+        // property stored as <handle>#group.items both take their
+        // element type from the nested member declaration.
+        if (obj_name.contains("].") || (obj_name.contains('#') && obj_name.contains('.')))
             && let Some((_, dt, _)) = self.struct_member_coll_of(obj_name)
         {
             return self.unpacked_struct_of(&dt).map(Cow::Owned);

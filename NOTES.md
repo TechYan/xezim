@@ -40,6 +40,8 @@ and unpacked array bounds. Regenerate cached designs and checkpoints.
   multiple drivers (§6.6.1, §11.5.1, §11.8.2).
 - Functions that take an unpacked array through a typedef keep receiving
   all its elements after repeated calls (§6.18, §13.5.1).
+- Queue methods on a structure property of an object preserve unpacked
+  elements, including their nested fields (§7.2.2, §7.10.2, §8.4).
 - Passing a structure returned by a function to `push_back`, `push_front`
   or `insert` preserves its queues, dynamic arrays and associative arrays
   (§7.2.2, §7.10.2, §13.4.1).
