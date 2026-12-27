@@ -6751,8 +6751,10 @@ impl Simulator {
         // trying a flat name, just as for a collection formal. Do this only
         // for row destinations so a scalar receiver is evaluated once.
         let source = if self.is_queue_or_dyn_row(elem)
-            && matches!(Self::unparen(arg).kind, ExprKind::Ident(_) | ExprKind::MemberAccess(_))
-        {
+            && matches!(
+                Self::unparen(arg).kind,
+                ExprKind::Ident(_) | ExprKind::MemberAccess(_)
+            ) {
             self.queue_actual_storage(arg)
         } else {
             None

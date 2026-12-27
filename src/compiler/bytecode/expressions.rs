@@ -1294,7 +1294,11 @@ impl<'a> BytecodeCompiler<'a> {
                 // §11.6.1, §11.4.11: only integral arms extend to the wider
                 // width. A selected object must keep its handle even when
                 // the packed-width lookup treats an array select as one bit.
-                let result_width = if select_kind == SelectKind::Bits { arm_ctx } else { 0 };
+                let result_width = if select_kind == SelectKind::Bits {
+                    arm_ctx
+                } else {
+                    0
+                };
                 let mut then_reg = self.compile_expr_typed(then_expr, arm_ctx, arms_unsigned)?;
                 let mut else_reg = self.compile_expr_typed(else_expr, arm_ctx, arms_unsigned)?;
                 if str_cond {
