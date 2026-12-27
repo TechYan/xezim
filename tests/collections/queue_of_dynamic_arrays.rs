@@ -165,3 +165,54 @@ endmodule
         .collect();
     assert_eq!(lines, ["T|dots 1 17 39", "T|saved 17 39b"]);
 }
+
+/// §7.2.2, §8.4, §13.5.2: copying a structure out to an object
+/// property copies the fields of each element of its queue.
+#[test]
+fn copy_back_to_a_structure_property_preserves_nested_queues() {
+    let src = r#"
+package studio;
+  typedef struct { int id; byte colors[$]; } piece_t;
+  typedef struct { int number; piece_t pieces[$]; } shelf_t;
+  class cabinet;
+    shelf_t shelf;
+  endclass
+  class curator;
+    function void fill(output shelf_t target);
+      piece_t part;
+      target.number = 8;
+      part.id = 23;
+      part.colors.push_back(41);
+      target.pieces.push_back(part);
+    endfunction
+    task adjust(inout shelf_t target);
+      piece_t part;
+      part.id = target.pieces[0].id + 1;
+      part.colors.push_back(63);
+      target.pieces.push_back(part);
+    endtask
+  endclass
+endpackage
+module top;
+  import studio::*;
+  initial begin
+    cabinet c;
+    curator u;
+    c = new;
+    u = new;
+    u.fill(c.shelf);
+    $display("T|fill %0d %0d %0d %0d",c.shelf.number,c.shelf.pieces.size(),c.shelf.pieces[0].id,c.shelf.pieces[0].colors[0]);
+    u.adjust(c.shelf);
+    $display("T|adjust %0d %0d %0d %0d",c.shelf.pieces.size(),c.shelf.pieces[0].id,c.shelf.pieces[1].id,c.shelf.pieces[1].colors[0]);
+  end
+endmodule
+
+"#;
+    let result = xezim::simulate(src, 100).unwrap();
+    let lines: Vec<_> = result
+        .output
+        .iter()
+        .map(|line| line.message.trim())
+        .collect();
+    assert_eq!(lines, ["T|fill 8 1 23 41", "T|adjust 2 23 24 63"]);
+}
