@@ -176,3 +176,53 @@ endmodule
         ],
     );
 }
+
+/// §7.2.1, §7.5, §7.8, §8.25. The local element type refers to a
+/// specialization from another package. An interface uses a different
+/// specialization under the same unqualified typedef name.
+#[test]
+fn indexed_packed_members_keep_their_declaring_specialization() {
+    let source = r#"
+package colors;
+  virtual class stripe #(int W = 5);
+    typedef struct packed { logic [W-1:0] tint; bit [19:0] mark; } pigment;
+  endclass
+endpackage
+interface pen;
+  typedef colors::stripe#(3) dot;
+  typedef dot::pigment pigment;
+endinterface
+package studio;
+  import colors::*;
+  typedef stripe#(57) band;
+  class palette;
+    typedef struct { band::pigment patch; int number; } entry;
+    entry pages[];
+    entry archive[int];
+    function void fill();
+      pages = new[2];
+      pages[1].patch = 77'h1a123456789abcdef012;
+      archive[3].patch = 77'h1acb004567890abcdeff;
+      $display("T|archive %0d %h %h", $bits(archive[3].patch),
+               archive[3].patch, archive[3].patch.tint);
+      $display("T|swatch %0d %h %h", $bits(pages[1].patch),
+               pages[1].patch, pages[1].patch.tint);
+    endfunction
+  endclass
+endpackage
+module top;
+  import studio::*;
+  initial begin
+    palette p = new;
+    p.fill();
+  end
+endmodule
+"#;
+    Fixture::new(&[("input.sv", source)]).check_all_paths(
+        &["input.sv"],
+        &[
+            "T|archive 77 1acb004567890abcdeff 1acb004567890ab",
+            "T|swatch 77 1a123456789abcdef012 1a123456789abcd",
+        ],
+    );
+}
