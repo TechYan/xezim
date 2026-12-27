@@ -970,9 +970,44 @@ impl Simulator {
             .is_some_and(|(dt, dims)| dims.is_empty() && !self.is_event_data_type(&dt))
     }
 
+    /// §9.4.2, §11.5.1, §25.9: selecting a bit of a virtual
+    /// interface signal in a method can depend on the receiver's
+    /// properties. Sample the selection in the waiting process, including
+    /// when just the index changes. Leave clocking events and selections
+    /// of interface handles to their own paths.
+    fn class_vif_signal_select(&self, e: &Expression) -> bool {
+        if !matches!(e.kind, ExprKind::Index { .. } | ExprKind::RangeSelect(_))
+            || self.this_stack.last().copied().flatten().is_none()
+        {
+            return false;
+        }
+        let mut base = e;
+        loop {
+            base = match &base.kind {
+                ExprKind::Index { expr, .. } => expr,
+                ExprKind::RangeSelect(r) => &r.expr,
+                _ => break,
+            };
+        }
+        let Some(bound) = self.vif_rebase_expr(base) else {
+            return false;
+        };
+        let ExprKind::Ident(h) = &bound.kind else {
+            return false;
+        };
+        let name = self.resolve_hier_name(h);
+        self.signal_name_to_id.contains_key(name.as_ref())
+            && !self.module.events.contains(name.as_ref())
+    }
+
     fn expr_has_non_event_prop(&mut self, expr: &Expression) -> bool {
         match &expr.kind {
             ExprKind::Paren(inner) => self.expr_has_non_event_prop(inner),
+            ExprKind::Index { .. } | ExprKind::RangeSelect(_)
+                if self.class_vif_signal_select(expr) =>
+            {
+                true
+            }
             ExprKind::Ident(h) if h.path.len() == 1 && h.path[0].selects.is_empty() => {
                 let fname = &h.path[0].name.name;
                 if self.method_local_shadows(fname) {
@@ -1277,7 +1312,7 @@ impl Simulator {
         {
             return false;
         }
-        if self.selected_receiver_value_property(e) {
+        if self.selected_receiver_value_property(e) || self.class_vif_signal_select(e) {
             return true;
         }
         if let Some((h, f)) = self.expr_handle_prop_any(e) {

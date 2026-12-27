@@ -25,6 +25,9 @@ and unpacked array bounds. Regenerate cached designs and checkpoints.
 
 **Correctness**
 
+- A class task waiting on a selected virtual interface signal follows
+  the selected value, including changes to a property used as its index.
+  An edge on a different bit no longer wakes the task (§9.4.2, §25.9).
 - Assigning a nested structure inside an object's array copies the size
   and contents of its dynamic members. An empty queue also replaces an
   existing one (§7.2.2, §7.5, §7.10).
