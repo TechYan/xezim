@@ -1378,6 +1378,18 @@ impl Simulator {
             if let Some(hint) = self.name_resolve_hint.borrow().as_ref() {
                 let scoped = format!("{}.{}", hint, raw);
                 if self.signal_name_to_id.contains_key(scoped.as_str()) {
+                    // §6.21, §10.4, §23.6, §23.9: in `u.x = x`, resolving
+                    // the target can leave `u` as a hint for the source.
+                    // A process-block local is registered at run time, so
+                    // the indexed signal lookup above cannot see it.
+                    if activation.is_some()
+                        && self.in_process_block_scope()
+                        && self.module.var_decl_types.contains_key(raw.as_str())
+                        && !self.signal_name_to_id.contains_key(raw.as_str())
+                        && self.sig_contains_key(&raw)
+                    {
+                        return raw;
+                    }
                     return scoped;
                 }
             }

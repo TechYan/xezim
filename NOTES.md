@@ -16,6 +16,9 @@ and unpacked array bounds. Regenerate cached designs and checkpoints.
 
 - With `XEZIM_PROGRESS` enabled, periodic diagnostics wait for earlier
   `$display` lines to reach the combined log (§21.2.1).
+- A hierarchical assignment such as `u.x = x` reads a process block's
+  local `x` even when the target instance declares a member with that name
+  (§6.21, §10.4, §23.6, §23.9).
 - Nets inside conditional and loop generate blocks retain their field
   offsets, packed ranges and fixed array bounds in the matching frontend.
   Hierarchical selections use the layout of each generated instance.
