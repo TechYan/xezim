@@ -65,6 +65,7 @@ mod interface_forkjoin_disable;
 mod interface_forkjoin_tasks;
 mod ivtest_port_cluster;
 mod local_method_static_binding;
+mod local_source_under_hierarchical_target;
 mod member_access_roots;
 mod mixed_port_connections;
 mod module_class_bare_names;
