@@ -14,6 +14,10 @@ For this branch, check out the matching `compat/sv-uvm-20261226` branch of
 changes cover multi-event clocking blocks, instance-specific type parameters
 and unpacked array bounds. Regenerate cached designs and checkpoints.
 
+- A task's local structure can share a name with a module, interface or
+  generate scope. Suspending the task preserves the fields of sampled
+  clockvars and the packed bounds of both the local and the physical signal
+  (§6.21, §7.4.1, §14.13, §23.9, §27.5).
 - FST dumps keep changes from the same timestamp in one value block, so
   periodic flushes retain clocking drives (§4.4, §14.16). Page alignment
   uses empty blackout sections that readers can skip without ending the trace.

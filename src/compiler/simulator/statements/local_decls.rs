@@ -1060,6 +1060,11 @@ impl Simulator {
                             );
                             for mdecl in &m.declarators {
                                 let key = format!("{}.{}", prefix, mdecl.name.name);
+                                // §6.21, §23.9: a local's member must not
+                                // replace the geometry of a physical signal.
+                                if self.signal_name_to_id.is_scoped_signal_key(&key) {
+                                    continue;
+                                }
                                 // The member keys are formal metadata too
                                 // (see `meta_note`).
                                 self.meta_note(&key);

@@ -287,10 +287,17 @@ impl Simulator {
         }
         let m = &self.module;
         let pfx = format!("{name}.");
+        // §6.21, §14.13, §23.9: a prefix scan also finds the signals of
+        // a same-named instance. Taking their layout into the local frame
+        // left a sampled clockvar intact but lost its fields on a swap.
+        let local_key = |key: &str| {
+            key == name
+                || (key.starts_with(&pfx) && !self.signal_name_to_id.is_scoped_signal_key(key))
+        };
         fn pick_name_map<V: Clone, W>(
             map: &xezim_core::shared_names::SharedNameMap<V>,
             name: &str,
-            pfx: &str,
+            local_key: &impl Fn(&str) -> bool,
             members: bool,
             known: Option<&[(String, W)]>,
         ) -> Vec<(String, V)> {
@@ -305,7 +312,7 @@ impl Simulator {
                         .collect()
                 }
                 None => (map.iter())
-                    .filter(|(k, _)| *k == name || k.starts_with(pfx))
+                    .filter(|(k, _)| local_key(k))
                     .map(|(k, v)| (k.clone(), v.clone()))
                     .collect(),
             }
@@ -313,7 +320,7 @@ impl Simulator {
         fn pick_shared<T: Clone, W>(
             map: &xezim_core::shared_names::SharedSliceMap<T>,
             name: &str,
-            pfx: &str,
+            local_key: &impl Fn(&str) -> bool,
             members: bool,
             known: Option<&[(String, W)]>,
         ) -> Vec<(String, Vec<T>)> {
@@ -328,7 +335,7 @@ impl Simulator {
                     .collect(),
                 None => map
                     .iter()
-                    .filter(|(k, _)| *k == name || k.starts_with(pfx))
+                    .filter(|(k, _)| local_key(k))
                     .map(|(k, v)| (k.clone(), v.to_vec()))
                     .collect(),
             }
@@ -344,13 +351,14 @@ impl Simulator {
                     .get_key_value(name)
                     .into_iter()
                     .chain(m.var_decl_types.with_prefix(&pfx))
+                    .filter(|(key, _)| local_key(key))
                     .map(|(key, ty)| (key.clone(), ty.clone()))
                     .collect()
             } else {
                 pick_name_map(
                     m.var_decl_types.as_map(),
                     name,
-                    &pfx,
+                    &local_key,
                     members,
                     known.map(|k| &k.decl_types[..]),
                 )
@@ -358,14 +366,14 @@ impl Simulator {
             struct_members: pick_shared(
                 &m.struct_members,
                 name,
-                &pfx,
+                &local_key,
                 members,
                 known.map(|k| &k.struct_members[..]),
             ),
             packed_fields: pick_shared(
                 &m.packed_struct_fields,
                 name,
-                &pfx,
+                &local_key,
                 members,
                 known.map(|k| &k.packed_fields[..]),
             ),
@@ -382,7 +390,7 @@ impl Simulator {
                         .collect(),
                     None => map
                         .iter()
-                        .filter(|(k, _)| *k == name || k.starts_with(&pfx))
+                        .filter(|(k, _)| local_key(k))
                         .map(|(k, v)| (k.clone(), *v))
                         .collect(),
                 }
@@ -390,7 +398,7 @@ impl Simulator {
             full_dims: pick_shared(
                 &m.packed_full_dims,
                 name,
-                &pfx,
+                &local_key,
                 members,
                 known.map(|k| &k.full_dims[..]),
             ),

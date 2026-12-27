@@ -3503,6 +3503,18 @@ impl Simulator {
             && self.instance_assoc_member(&h.path[0].name.name).is_none()
     }
 
+    /// §6.21, §23.9: the innermost frame owns this member's value, but a
+    /// physical signal (or its member) owns the same dotted metadata key.
+    pub(super) fn local_over_scoped_signal(&self, name: &str) -> Option<&Value> {
+        if self.local_stack.is_empty() || !name.contains('.') {
+            return None;
+        }
+        let value = self.frame_get(name)?;
+        self.signal_name_to_id
+            .is_scoped_signal_key(name)
+            .then_some(value)
+    }
+
     pub(super) fn packed_nested_select(
         &mut self,
         base_expr: &Expression,
@@ -3553,7 +3565,17 @@ impl Simulator {
         if self.is_associative_array(&base_name) {
             return None;
         }
-        let dims = self.module.packed_full_dims.get(&base_name)?.clone();
+        // §7.4.1: on a name collision the module table keeps the physical
+        // dimensions. Both reads and writes of the active local use its own
+        // declaration, including a plain vector hiding a packed array.
+        let dims = if let Some(v) = self.local_over_scoped_signal(&base_name)
+            && let Some((dt, unpacked, 0)) = self.struct_member_path_decl(&base_name)
+            && unpacked.is_empty()
+        {
+            self.packed_select_dims(&dt, v.width)?.into()
+        } else {
+            self.module.packed_full_dims.get(&base_name)?.clone()
+        };
         let k = idx_exprs.len();
         idx_exprs.reverse(); // outermost dimension's index first
 

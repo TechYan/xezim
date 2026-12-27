@@ -365,6 +365,25 @@ impl NameMap {
         self.get(name).is_some()
     }
 
+    /// §6.21, §23.9, §27.5: a dotted key for a signal in an instance or
+    /// generate scope, or for a member of that signal. A local structure can
+    /// share the first segment. Check the physical names directly: this is
+    /// an ownership test, so it must neither follow aliases nor trigger an
+    /// elided-port read. A bare name can itself be shadowed by a local.
+    pub(super) fn is_scoped_signal_key(&self, mut key: &str) -> bool {
+        while let Some((parent, _)) = key.rsplit_once('.') {
+            if self.map.contains_key(key)
+                || self.arrays.contains_key(key)
+                || self.nd_arrays.contains_key(key)
+                || self.is_elided(key)
+            {
+                return true;
+            }
+            key = parent;
+        }
+        false
+    }
+
     pub fn get_mut(&mut self, name: &str) -> Option<&mut usize> {
         if !self.map.contains_key(name) {
             self.audit_miss(name);

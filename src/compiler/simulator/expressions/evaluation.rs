@@ -4065,7 +4065,11 @@ impl Simulator {
                                 .packed_full_dims
                                 .get(nm)
                                 .is_some_and(|d| d.len() > 1);
-                            if ew > 1 || multi_packed {
+                            // §6.21, §7.4.1: a local sharing this physical
+                            // key gets its own stride in packed_nested_select.
+                            if (ew > 1 || multi_packed)
+                                && self.local_over_scoped_signal(nm).is_none()
+                            {
                                 // Extract here rather than delegating to
                                 // `eval_expr`: that path routes multi-dim
                                 // packed reads back through this function, so

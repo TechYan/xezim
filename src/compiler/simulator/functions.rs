@@ -2005,9 +2005,10 @@ impl Simulator {
                 .iter()
                 .filter(|(key, _)| {
                     key.as_str() == name
-                        || key
+                        || (key
                             .strip_prefix(name)
                             .is_some_and(|rest| rest.starts_with('.'))
+                            && !self.signal_name_to_id.is_scoped_signal_key(key))
                 })
                 .map(|(key, width)| (key.clone(), *width))
                 .collect()
@@ -2054,9 +2055,10 @@ impl Simulator {
             let metadata = &mut self.class_metadata_keys;
             self.module.packed_signal_elem_widths.retain(|key, _| {
                 let keep = key.as_str() != name
-                    && !key
+                    && (!key
                         .strip_prefix(name)
-                        .is_some_and(|rest| rest.starts_with('.'));
+                        .is_some_and(|rest| rest.starts_with('.'))
+                        || self.signal_name_to_id.is_scoped_signal_key(key));
                 if !keep {
                     metadata.forget(
                         super::heap_gc::ClassMetadataField::ModulePackedSignalElemWidths,
@@ -2065,7 +2067,7 @@ impl Simulator {
                 }
                 keep
             });
-            // Every `name.…` key is gone; later calls for this base take the
+            // Every local `name.…` key is gone. Later calls for this base take the
             // fast path again. (Deeper stale prefixes like `name.sub` may
             // linger — over-approximation, costs a scan, never correctness.)
             if let Some(set) = self.elem_dotted_bases.borrow_mut().as_mut() {
@@ -2589,6 +2591,9 @@ impl Simulator {
                 );
                 for mdecl in &m.declarators {
                     let key = format!("{}.{}", name, mdecl.name.name);
+                    if self.signal_name_to_id.is_scoped_signal_key(&key) {
+                        continue;
+                    }
                     if ew.is_some() || fd.is_some() {
                         self.note_formal_meta_key(name, &key);
                     }
