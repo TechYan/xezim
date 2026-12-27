@@ -83,9 +83,7 @@ fn a_local_member_and_an_interface_port_can_share_a_dotted_name() {
     check(&source, "T|read 9 b5 5a 1");
 }
 
-#[test]
-fn an_instance_signal_keeps_its_layout_while_a_task_is_suspended() {
-    let source = r#"
+const WIRE: &str = r#"
 typedef struct packed { logic [6:0] shade; logic done; } ink_t;
 typedef struct { int layer; } card_t;
 module booth;
@@ -117,7 +115,42 @@ module top;
   end
 endmodule
 "#;
-    let sim = xezim::simulate(source, 100).expect("simulation");
+
+#[test]
+fn an_instance_signal_keeps_its_layout_while_a_task_is_suspended() {
+    let sim = xezim::simulate(WIRE, 100).expect("simulation");
     let lines: Vec<_> = sim.output.iter().map(|line| line.message.trim()).collect();
     assert_eq!(lines, ["T|a 9", "T|line b5 5a 1", "T|b 6"]);
+}
+
+#[test]
+fn generated_scope_names_are_independent_of_task_locals() {
+    let source = WIRE
+        .replace("booth press();", "if (1) begin : press booth cell0(); end")
+        .replace("press.line", "press.cell0.line");
+    let sim = xezim::simulate(&source, 100).expect("simulation");
+    let lines: Vec<_> = sim.output.iter().map(|line| line.message.trim()).collect();
+    assert_eq!(lines, ["T|a 9", "T|line b5 5a 1", "T|b 6"]);
+}
+
+#[test]
+fn packed_dimensions_survive_a_same_named_local_and_member() {
+    let source = WIRE
+        .replace("int layer;", "logic [1:0][3:0] line;")
+        .replace("press.layer = 6;", "press.line = 8'hab;")
+        .replace(
+            "wire ink_t line = 8'hb5;",
+            "wire [2:0][5:0] line = {6'h31,6'h13,6'h0f};",
+        )
+        .replace(
+            r#"T|line %h %h %b", press.line, press.line.shade, press.line.done"#,
+            r#"T|line %h %h %h", press.line[2], press.line[1], press.line[0]"#,
+        )
+        .replace(
+            r#"T|b %0d", press.layer"#,
+            r#"T|b %h %h", press.line[1], press.line[0]"#,
+        );
+    let sim = xezim::simulate(&source, 100).expect("simulation");
+    let lines: Vec<_> = sim.output.iter().map(|line| line.message.trim()).collect();
+    assert_eq!(lines, ["T|a 9", "T|line 31 13 0f", "T|b a b"]);
 }
