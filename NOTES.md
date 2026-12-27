@@ -14,6 +14,10 @@ For this branch, check out the matching `compat/sv-uvm-20261226` branch of
 changes cover multi-event clocking blocks, instance-specific type parameters
 and unpacked array bounds. Regenerate cached designs and checkpoints.
 
+- Nets inside conditional and loop generate blocks retain their field
+  offsets, packed ranges and fixed array bounds in the matching frontend.
+  Hierarchical selections use the layout of each generated instance.
+  The design cache now rebuilds older entries (§6.6, §7.2.1, §7.4, §27.5).
 - A task's local structure can share a name with a module, interface or
   generate scope. Suspending the task preserves the fields of sampled
   clockvars and the packed bounds of both the local and the physical signal
