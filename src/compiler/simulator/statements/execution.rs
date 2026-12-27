@@ -638,6 +638,7 @@ impl Simulator {
                 // per-iteration value from the frame copy that
                 // inherit_fork_child_context gives each child (LRM §9.3.2).
                 let mut hidden_statics = None;
+                let mut string_kinds = Vec::new();
                 for fi in init {
                     match fi {
                         ForInit::VarDecl {
@@ -645,7 +646,12 @@ impl Simulator {
                             name,
                             init: e,
                         } => {
-                            let rv = self.declare_for_init_var(data_type, &name.name, e);
+                            let rv = self.declare_for_init_var(
+                                data_type,
+                                &name.name,
+                                e,
+                                &mut string_kinds,
+                            );
                             // Declare the loop variable in the current call
                             // frame's local scope (highest read/write
                             // precedence) so its init, the step, and condition
@@ -741,6 +747,7 @@ impl Simulator {
                     self.sync_parent_frames_to_fork_children();
                     self.block_scope_saves.pop();
                 }
+                self.restore_frame_string_kinds(string_kinds);
                 if shadow_frame {
                     self.pop_loop_frame();
                 }

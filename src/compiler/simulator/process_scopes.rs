@@ -2961,7 +2961,15 @@ impl Simulator {
             self.refresh_ref_redirect_hot();
         }
         self.restore_decl_shadows(sv.declarations);
-        for (name, kind) in sv.string_kinds {
+        self.restore_frame_string_kinds(sv.string_kinds);
+        if sv.owns_loop_frame {
+            self.pop_loop_frame();
+        }
+        self.restore_loop_vars(&sv.loop_vars);
+    }
+
+    pub(super) fn restore_frame_string_kinds(&mut self, kinds: Vec<(String, Option<bool>)>) {
+        for (name, kind) in kinds {
             if let Some(kind) = kind {
                 self.record_frame_string_kind(&name, kind);
             } else if let Some(&g) = self.local_gen_stack.last() {
@@ -2971,10 +2979,6 @@ impl Simulator {
                 }
             }
         }
-        if sv.owns_loop_frame {
-            self.pop_loop_frame();
-        }
-        self.restore_loop_vars(&sv.loop_vars);
     }
     /// §6.21, §12.7.1: a variable a for-init declares is automatic and local
     /// to the loop, so it hides the subroutine's same-named `static` local:

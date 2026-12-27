@@ -991,7 +991,19 @@ impl Simulator {
         data_type: &DataType,
         name: &str,
         e: &Expression,
+        string_kinds: &mut Vec<(String, Option<bool>)>,
     ) -> Value {
+        // §6.21, §12.7.1: a loop counter can hide a string. Keep the
+        // comparison type with this frame so other processes still see
+        // the outer declaration while the loop is suspended.
+        if let Some(frame) = self.local_stack.len().checked_sub(1) {
+            let prior = self.task_frame_string_flag_at(frame, name);
+            let string = self.frame_formal_is_string(data_type);
+            if string != prior.unwrap_or_else(|| self.string_signals.contains(name)) {
+                string_kinds.push((name.to_string(), prior));
+                self.record_frame_string_kind(name, string);
+            }
+        }
         // §6.19.5: the variable has its type before its initializer runs
         // (`for (e_t s = s.first(); ...)`), in this frame only.
         if let DataType::TypeReference { name: tref, .. } = data_type {

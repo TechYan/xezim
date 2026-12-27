@@ -25,6 +25,9 @@ and unpacked array bounds. Regenerate cached designs and checkpoints.
 
 **Correctness**
 
+- A numeric `for` index hides a same-named string for comparisons and
+  `$bits`, including across timing controls. Leaving the loop restores the
+  outer type (§6.21, §12.7.1).
 - Clocking blocks remember a pulse that ends before the Observed region.
   A second clocking event after a Reactive write refreshes `input #0` while
   preserving the `#1step` sample. A new wait no longer repeats the same

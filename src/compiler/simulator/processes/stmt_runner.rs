@@ -1921,6 +1921,7 @@ impl Simulator {
                     }
                     // Shown again when the loop's scope closes (`block_scope_exit`).
                     let mut static_hidden = None;
+                    let mut string_kinds = Vec::new();
                     for fi in init {
                         match fi {
                             ForInit::VarDecl {
@@ -1928,7 +1929,12 @@ impl Simulator {
                                 name,
                                 init: e,
                             } => {
-                                let rv = self.declare_for_init_var(data_type, &name.name, e);
+                                let rv = self.declare_for_init_var(
+                                    data_type,
+                                    &name.name,
+                                    e,
+                                    &mut string_kinds,
+                                );
                                 if let Some(frame) = self.local_stack.last_mut() {
                                     frame.make_mut().insert(name.name.clone(), rv);
                                     self.hide_loop_static(&name.name, &mut static_hidden);
@@ -2011,6 +2017,7 @@ impl Simulator {
                             frame_gen: self.local_gen_stack.last().copied().unwrap_or(0),
                             declared_names: names,
                             loop_vars: saved,
+                            string_kinds,
                             owns_loop_frame,
                             static_hidden,
                             ..Default::default()
