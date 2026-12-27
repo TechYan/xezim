@@ -1,6 +1,7 @@
 //! Integration-test group: scheduling.
 
 mod concurrent_struct_formal_geometry;
+mod local_instance_layout;
 mod always_comb_mutual_default_settle;
 mod static_local_init_call_hoisted;
 
