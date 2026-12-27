@@ -2498,6 +2498,12 @@ impl Simulator {
             }
             return None;
         }
+        // §7.2.1, §8.4, §13.4.1: probing a return expression for a
+        // collection must not use a packed value's low bits as a handle
+        // or run the receiver's index before its actual read.
+        if obj_member_name.is_some() && self.selects_packed_field(expr) {
+            return None;
+        }
         // `obj`/`member` pair → instance-scoped name if `member` is an
         // associative property of the object the handle points at.
         let obj_member = |sim: &Self, obj: &str, member: &str| -> Option<String> {

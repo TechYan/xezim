@@ -14,6 +14,10 @@ For this branch, check out the matching `compat/sv-uvm-20261226` branch of
 changes cover multi-event clocking blocks, instance-specific type parameters
 and unpacked array bounds. Regenerate cached designs and checkpoints.
 
+- Returning a field of a packed structure no longer treats the structure's
+  low bits as a class handle when a property of the same name is an array.
+  A selector such as `items[i++].flag` evaluates its index once
+  (§7.2.1, §8.4, §13.4.1).
 - A dynamic array of structures in a class uses the declared specialization
   of a packed field when allocating elements and assigning members. Loading
   a cached or separately compiled design preserves the width and the initial

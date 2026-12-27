@@ -1346,6 +1346,24 @@ impl Simulator {
         Some((dt, dims))
     }
 
+    /// §7.2.1, §8.4: a field of a packed structure is a slice of the
+    /// receiver. Inspect its declaration without evaluating any indexes.
+    pub(super) fn selects_packed_field(&self, expr: &Expression) -> bool {
+        let receiver = match &expr.kind {
+            ExprKind::MemberAccess(field) if !field.scoped => self
+                .expr_declared_dt_ref(&field.expr)
+                .filter(|(_, dims)| *dims == 0),
+            ExprKind::Ident(h) if h.root.is_none() && h.path.len() == 2 => {
+                let first = &h.path[0];
+                self.root_dt_and_unpacked_dims(&first.name.name)
+                    .filter(|(_, dims)| *dims == first.selects.len())
+            }
+            _ => None,
+        };
+        matches!(receiver, Some((dt, _))
+            if matches!(self.resolve_dt_ref(dt), DataType::Struct(su) if su.packed))
+    }
+
     /// Packed element geometry of a field reached through an unpacked
     /// struct. It comes from the field declaration, even when the
     /// collection's runtime element has no signal-table metadata (§7.4.1).
