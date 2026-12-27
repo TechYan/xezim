@@ -40,3 +40,38 @@ endmodule
         .collect();
     assert_eq!(lines, ["T|0 1 17 62", "T|1 1 2 64", "T|4b"]);
 }
+
+/// §6.16.3, §11.5.1, §27.5: resolve an indexed generate scope before
+/// deciding whether the final select reads a byte or a single bit.
+#[test]
+fn generate_strings_use_their_full_names_and_leave_other_fields_alone() {
+    let src = r#"
+module top;
+  typedef string label_t;
+  string code;
+  for (genvar i=0; i<2; ++i) begin : cells
+    label_t name;
+    bit [7:0] code;
+    initial begin
+      name = i ? "cup" : "ink";
+      code = i ? 8'h06 : 8'h09;
+    end
+  end
+  initial begin
+    code="on";
+    #1;
+    $display("T|width %0d %0d %0d", $bits(cells[0].name[1]), $bits(cells[1].code[0]), cells[0].name[55]);
+    $display("T|chars %h %h", cells[0].name[1], cells[1].name[0]);
+    $display("T|bits %b %b %h", cells[0].code[0], cells[1].code[0], code[0]);
+    $finish;
+  end
+endmodule
+"#;
+    let result = xezim::simulate(src, 100).unwrap();
+    let lines: Vec<_> = result
+        .output
+        .iter()
+        .map(|line| line.message.trim())
+        .collect();
+    assert_eq!(lines, ["T|width 8 1 0", "T|chars 6e 63", "T|bits 1 0 6f"]);
+}
