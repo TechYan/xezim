@@ -4822,6 +4822,9 @@ impl Simulator {
             return Err(());
         }
         if obj.contains('.') {
+            if self.shadows_member_table(obj) {
+                return Err(());
+            }
             // A name a call frame holds, `<top>.<name>` and a member of a
             // packed container are each resolved before the element stores.
             let below = |k: &str| {

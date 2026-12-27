@@ -3704,6 +3704,28 @@ impl Simulator {
         None
     }
 
+    /// §6.21: a module structure can have preallocated table cells even
+    /// for a variable-size array. A same-named automatic field uses the
+    /// process's collection map, including for indices in that range.
+    pub(super) fn shadows_member_table(&self, base: &str) -> bool {
+        !self.queue_frame_saves.is_empty()
+            && base.contains('.')
+            && self.array_first_id.contains_key(base)
+            && self.queue_frame_saves.iter().rev().any(|frame| {
+                frame
+                    .iter()
+                    .any(|(name, saved)| saved.member_slot.is_some() && name == base)
+            })
+    }
+
+    fn shadowed_member_element<'a>(&self, name: &'a str) -> Option<&'a str> {
+        if self.queue_frame_saves.is_empty() || !name.ends_with(']') {
+            return None;
+        }
+        let (base, _) = name.rsplit_once('[')?;
+        self.shadows_member_table(base).then_some(base)
+    }
+
     pub(super) fn get_signal_value_by_name(&self, name: &str) -> Option<Value> {
         if self.name_stats_on {
             self.name_stats[0].set(self.name_stats[0].get() + 1);
@@ -3715,6 +3737,9 @@ impl Simulator {
         if name.contains('.') {
             if let Some(v) = self.frame_get(name) {
                 return Some(v.clone());
+            }
+            if self.shadowed_member_element(name).is_some() {
+                return self.sig_get(name).cloned();
             }
             // §23.7/§4c: `<top>.<sig>` names the TOP MODULE's own variable —
             // signals are stored unprefixed, so strip the module name when
@@ -3958,6 +3983,11 @@ impl Simulator {
                 }
                 return;
             }
+        }
+        if let Some(base) = self.shadowed_member_element(name) {
+            let fitted = self.fit_queue_push_elem(base, val);
+            self.sig_insert(name.to_owned(), fitted);
+            return;
         }
         if let Some(&id) = self.signal_name_to_id.get(name) {
             if self.store_named_cell(id, val) {
@@ -4490,7 +4520,12 @@ impl Simulator {
             return;
         }
         let key = Self::name_with_suffix(obj_name, ".size");
-        let size_id = self.signal_name_to_id.get(key.as_str()).copied();
+        let shadowed = self.shadows_member_table(obj_name);
+        let size_id = if shadowed {
+            None
+        } else {
+            self.signal_name_to_id.get(key.as_str()).copied()
+        };
         let old_size = self.sig_get(&key)
             .or_else(|| size_id.map(|id| &self.signal_table[id]))
             .and_then(Value::to_u64)
@@ -4500,7 +4535,8 @@ impl Simulator {
         let end = old_size.max(requested);
         if size < end {
             self.sig_truncate_sequence(obj_name, size);
-            if let Some(&(first, 0, hi)) = self.array_first_id.get(obj_name)
+            if !shadowed
+                && let Some(&(first, 0, hi)) = self.array_first_id.get(obj_name)
                 && !is_packed_id(first)
                 && hi >= 0
             {

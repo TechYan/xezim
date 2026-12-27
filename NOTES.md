@@ -14,6 +14,9 @@ For this branch, check out the matching `compat/sv-uvm-20261226` branch of
 changes cover multi-event clocking blocks, instance-specific type parameters
 and unpacked array bounds. Regenerate cached designs and checkpoints.
 
+- A local queue inside an automatic structure no longer overwrites elements
+  of a same-named module structure. Detached fork children retain the
+  declared type for `$typename` (§6.21, §9.3.2, §20.6.1).
 - Automatic structures retain their queues, dynamic arrays and associative
   entries while their task is suspended. Fork children share the enclosing
   declaration, including after `join_none`. The new checkpoint format

@@ -6946,6 +6946,16 @@ impl Simulator {
                         }
                         // A var declared with a TYPEDEF'd type
                         // (`my_bits_t v1;`): render the typedef's base.
+                        // §9.3.2, §20.6.1: a detached child keeps its
+                        // frame's typedef after the declaring task returns
+                        // and restores or clears the module-wide entry.
+                        if hier.path.len() == 1
+                            && hier.path[0].selects.is_empty()
+                            && let Some(tn) = self.declaring_frame_typedef_of(leaf)
+                            && let Some(t) = self.typename_of_typedef_name(&tn)
+                        {
+                            return Value::from_string(&t);
+                        }
                         if let Some(tn) = self.var_typedef_types.get(leaf).cloned() {
                             if let Some(t) = self.typename_of_typedef_name(&tn) {
                                 return Value::from_string(&t);
