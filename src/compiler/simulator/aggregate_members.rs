@@ -2992,9 +2992,22 @@ impl Simulator {
                 return;
             }
         }
-        // A queue or dynamic member is the collection, not one scalar cell.
+        // §7.2.2, §7.5, §7.10: a dynamic member may live below a
+        // collection element in an object, or in a formal's flat store.
+        // Resolve both sides before replacing the destination's contents.
+        let collection = |sim: &mut Self, e: &Expression| {
+            sim.expr_assoc_name(e).or_else(|| {
+                if !Self::cond_expr_is_effect_free(e, false) {
+                    return None;
+                }
+                sim.struct_member_coll_name(e).or_else(|| {
+                    let flat = sim.flat_member_name(e)?;
+                    sim.ensure_struct_member_coll(&flat).then_some(flat)
+                })
+            })
+        };
         if let Some(kind) = Self::coll_kind_of(dims)
-            && let (Some(dst), Some(src)) = (self.expr_assoc_name(lhs), self.expr_assoc_name(rhs))
+            && let (Some(dst), Some(src)) = (collection(self, lhs), collection(self, rhs))
         {
             if dst != src {
                 self.clear_coll(&dst, kind);
@@ -6868,10 +6881,10 @@ impl Simulator {
                                 )
                             })
                             .collect(),
-                        // Dynamic member: whole-member copy.
+                        // Use the collection copy even below an indexed
+                        // parent. A scalar assignment loses size and entries.
                         None => {
-                            let v = self.eval_expr(&rhs_f);
-                            self.assign_value(&lhs_f, &v);
+                            self.assign_member_leaves(&lhs_f, &rhs_f, &m.data_type, &dims);
                             continue;
                         }
                     }

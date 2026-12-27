@@ -25,6 +25,9 @@ and unpacked array bounds. Regenerate cached designs and checkpoints.
 
 **Correctness**
 
+- Assigning a nested structure inside an object's array copies the size
+  and contents of its dynamic members. An empty queue also replaces an
+  existing one (§7.2.2, §7.5, §7.10).
 - A numeric `for` index hides a same-named string for comparisons and
   `$bits`, including across timing controls. Leaving the loop restores the
   outer type (§6.21, §12.7.1).
