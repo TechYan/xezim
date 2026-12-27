@@ -237,3 +237,104 @@ endmodule
         ]
     );
 }
+
+/// §9.4.2, §11.5.1, §25.9: Two objects waiting on different bits of the same vector
+/// resume only when their own bit falls.
+#[test]
+fn class_tasks_wait_on_their_own_selected_bit() {
+    let src = r#"
+interface bell(input wire [3:0] buttons);
+  bit rung;
+endinterface
+package kitchen;
+  class panel;
+    virtual bell v;
+    int k;
+    function new(virtual bell ref_v, int n);
+      v = ref_v;
+      k = n;
+    endfunction
+  endclass
+  class watchman;
+    panel cfg;
+    function new(panel p);
+      cfg = p;
+    endfunction
+    task listen();
+      @(negedge cfg.v.buttons[cfg.k]);
+      $display("T|heard %0d %0d",cfg.k,$time);
+      cfg.v.rung <= 1;
+    endtask
+  endclass
+endpackage
+module top;
+  import kitchen::*;
+  logic [3:0] pushed = '1;
+  bell left(pushed), right(pushed);
+  initial begin
+    panel a,b;
+    watchman u,v;
+    a = new(left,0);
+    b = new(right,3);
+    u = new(a);
+    v = new(b);
+    fork u.listen(); v.listen(); join_none
+    #1 pushed = 4'b0111;
+    #1 $display("T|high %b%b",left.rung,right.rung);
+    pushed = '1;
+    #1 pushed = 4'b1110;
+    #1 $display("T|low %b%b",left.rung,right.rung);
+    $finish;
+  end
+endmodule
+"#;
+    assert_eq!(
+        messages(src),
+        ["T|heard 3 1", "T|high 01", "T|heard 0 3", "T|low 11"]
+    );
+}
+
+/// §9.4.2, §11.5.1, §25.9: A changing selector, an edge with a false guard,
+/// and an event list must all follow the selected value.
+#[test]
+fn class_index_changes_and_qualified_edges_recheck_the_selection() {
+    let src = r#"
+interface wires;
+  logic [3:0] flags = 4'b0001;
+  bit ready;
+endinterface
+class subscriber;
+  virtual wires bus;
+  int index = 2;
+  int first, second, third;
+  function new(virtual wires b);
+    bus = b;
+  endfunction
+  task listen;
+    fork
+      begin @(bus.flags[index]); first = $time; end
+      begin @(posedge bus.flags[3] iff bus.ready); second = $time; end
+      begin @(negedge bus.flags[3:2] or posedge bus.flags[1]); third = $time; end
+    join
+  endtask
+endclass
+module top;
+  wires w();
+  initial begin
+    subscriber m;
+    m = new(w);
+    fork m.listen(); join_none
+    #1 w.flags[0] = 0;
+    #1 w.flags[3] = 1;
+    #1 m.index = 3;
+    #1 w.flags[1] = 1;
+    #1 w.flags[3] = 0;
+    #1 w.ready = 1;
+    #1 w.flags[3] = 1;
+    #1 $display("T|when %0d %0d %0d",m.first,m.second,m.third);
+    $finish;
+  end
+endmodule
+"#;
+    assert_eq!(messages(src), ["T|when 3 7 4"]);
+}
