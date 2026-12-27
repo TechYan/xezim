@@ -4828,6 +4828,17 @@ impl Simulator {
                         }
                         return self.coll_elem_read(&name, &store_name, idx_val, ctx_width);
                     }
+                    // §6.16.3, §27.5: an indexed generate scope makes
+                    // cells[0].name a MemberAccess, not an Ident. Use the
+                    // exact resolved path after handling arrays. The leaf
+                    // alone can be an unrelated string (§7.2, §11.5.1).
+                    if matches!(expr.kind, ExprKind::MemberAccess(_))
+                        && self.string_signals.contains(&*name)
+                    {
+                        let base = self.eval_expr(expr);
+                        let idx_val = self.eval_expr(index);
+                        return Self::sv_index_read(&base, &idx_val);
+                    }
                 }
                 // String character read: `s[i]` returns the i-th character
                 // (byte), `s[0]` being the leftmost. Index the actual string

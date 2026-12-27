@@ -60,6 +60,9 @@ and unpacked array bounds. Regenerate cached designs and checkpoints.
 
 **Correctness**
 
+- A character selected through an indexed generate scope now reads a byte.
+  An unrelated vector field of the same name still reads a single bit
+  (§6.16.3, §11.5.1, §27.5).
 - A class task waiting on a selected virtual interface signal follows
   the selected value, including changes to a property used as its index.
   An edge on a different bit no longer wakes the task (§9.4.2, §25.9).
