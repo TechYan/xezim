@@ -337,6 +337,7 @@ mod nettype_relay_chain_1239;
 mod sva_whole_array_sampled;
 mod time_literal_exact_1299;
 mod for_init_hides_static;
+mod for_init_string_shadow;
 mod intra_delay_array_items;
 mod review_intra_delay_array_items;
 mod time0_effect_entries_1314;
