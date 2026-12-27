@@ -277,3 +277,66 @@ endmodule
         ]
     );
 }
+
+/// §6.18, §7.6, §13.5.1: a collection formal retains the unpacked
+/// dimensions of its typedef. An input is a copy, including when the
+/// caller's automatic variable has the same name as the formal.
+#[test]
+fn function_inputs_copy_typedef_arrays_of_unpacked_structs() {
+    let src = r#"
+package field;
+  typedef struct { bit [7:0] angle; bit [15:0] height; } kite;
+  typedef kite breeze[];
+  typedef breeze group_t;
+  typedef kite ridge[2];
+  typedef kite trail[$];
+endpackage
+module top;
+  import field::*;
+  function automatic int inspect(input breeze pack);
+    int size = pack.size();
+    $display("T|same %0d %0d %0d",size,pack[0].height,pack[1].height);
+    if (size!=0) pack[0].height=0;
+    return size;
+  endfunction
+  function automatic void read_all(input field::breeze incoming, input group_t second, input kite inline_items[]);
+    $display("T|data %0d %0d %0d %0d %0d %0d",incoming.size(),incoming[0].height,second.size(),second[1].height,inline_items.size(),inline_items[0].height);
+  endfunction
+  function automatic void read_more(input trail path, input ridge rail);
+    $display("T|more %0d %0d %0d %0d",path.size(),path[1].height,$size(rail),rail[1].height);
+  endfunction
+  task automatic visit();
+    breeze pack;
+    int n;
+    ridge edge_items;
+    trail path;
+    pack=new[2];
+    pack[0].height=44;
+    pack[1].height=71;
+    edge_items[1].height=31;
+    path.push_back(pack[0]);
+    path.push_back(pack[1]);
+    n=inspect(pack);
+    read_all(pack,pack,pack);
+    read_more(path,edge_items);
+    $display("T|after %0d %0d %0d %0d",n,pack.size(),pack[0].height,pack[1].height);
+  endtask
+  initial visit();
+endmodule
+"#;
+    let result = xezim::simulate(src, 100).unwrap();
+    let lines: Vec<_> = result
+        .output
+        .iter()
+        .map(|line| line.message.trim())
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "T|same 2 44 71",
+            "T|data 2 44 2 71 2 44",
+            "T|more 2 71 2 31",
+            "T|after 2 2 44 71",
+        ]
+    );
+}
