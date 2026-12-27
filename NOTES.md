@@ -14,6 +14,11 @@ For this branch, check out the matching `compat/sv-uvm-20261226` branch of
 changes cover multi-event clocking blocks, instance-specific type parameters
 and unpacked array bounds. Regenerate cached designs and checkpoints.
 
+- `--early-clockvars` or `XEZIM_EARLY_CLOCKVARS=1` publishes inputs with a
+  nonzero skew (including `#1step`) before raw clock edge readers run.
+  By default, raw edge readers see the previous sample. Explicit `#0`
+  inputs, sample-change notifications and the named event still wait for
+  Observed. Wait on the named event to avoid this race (§14.4, §14.13).
 - Subroutine arguments use the unpacked dimensions of the formal type
   before deciding whether to copy one structure or a collection. A
   package-qualified structure remains a scalar even if a local array

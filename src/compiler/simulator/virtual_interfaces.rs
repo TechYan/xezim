@@ -3295,12 +3295,8 @@ impl Simulator {
         {
             return Some((v.clone(), backing_net));
         }
-        if let Some(v) = snap.get(sig) {
-            return Some((v.clone(), backing_net));
-        }
-        if let Some((_, v)) = snap.iter().find(|(k, _)| matches_sig(k)) {
-            return Some((v.clone(), backing_net));
-        }
+        // §14.4, §14.5: two inputs of one net can have different skews.
+        // The backing net supplies the type, never another input's sample.
         // §14.13: a clockvar read before the block's first clocking event
         // has not been sampled yet and holds its type's default (x for a
         // 4-state net), not the live net value.

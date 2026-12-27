@@ -109,6 +109,21 @@ pub fn always_rerun_late_inputs() -> bool {
         })
 }
 
+/// §4.7, §14.13: opt in to publishing nonzero-skew samples before raw
+/// clock edge readers. Waiting on the clocking event avoids this race.
+static EARLY_CLOCKVARS: AtomicBool = AtomicBool::new(false);
+
+pub fn set_early_clockvars(enabled: bool) {
+    EARLY_CLOCKVARS.store(enabled, Ordering::Relaxed);
+}
+
+/// `--early-clockvars` or `XEZIM_EARLY_CLOCKVARS=1`.
+pub(super) fn early_clockvars() -> bool {
+    static ENV: OnceLock<bool> = OnceLock::new();
+    EARLY_CLOCKVARS.load(Ordering::Relaxed)
+        || *ENV.get_or_init(|| std::env::var("XEZIM_EARLY_CLOCKVARS").is_ok_and(|v| v == "1"))
+}
+
 /// `--late-zero-delays`: a continuous assignment with an explicit zero delay
 /// (`assign #0 y = x;`) updates its target late in the Active region, after
 /// the work already queued there (§4.4.2.2, §4.7, §10.3.3).

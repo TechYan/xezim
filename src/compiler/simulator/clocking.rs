@@ -4,6 +4,25 @@ use super::*;
 #[allow(unused_imports)]
 use crate::{log_eprintln as eprintln, log_println as println};
 
+/// §14.4, §14.13: only an explicit zero input skew needs this slot's
+/// settled value. A block can have both kinds of input.
+#[derive(Clone, Copy)]
+enum ClockingSample {
+    All,
+    Skewed,
+    Observed,
+}
+
+impl ClockingSample {
+    fn includes(self, skew: u64) -> bool {
+        match self {
+            Self::All => true,
+            Self::Skewed => skew != 0,
+            Self::Observed => skew == 0,
+        }
+    }
+}
+
 impl ClockingTick {
     /// §9.4.2, Table 9-2: edges use the clock's least significant bit,
     /// including transitions to and from X/Z. An unqualified event observes
@@ -32,12 +51,28 @@ impl ClockingEdges {
 impl Simulator {
     /// §4.4, §14.13: several Active/NBA iterations can precede a single
     /// Observed pass. A pulse can return to the old level in that time.
-    /// Remember the transitions now and sample the settled inputs later.
+    /// By default raw edge readers see the preceding sample. With
+    /// --early-clockvars publish the available inputs before dispatching
+    /// those readers. Leave #0, mirror notifications and the clocking
+    /// event itself until the slot has settled in both modes.
     pub(super) fn observe_clocking_edges(&mut self) {
+        let early = early_clockvars();
+        let mut due = Vec::new();
         for ent in &mut self.clocking_tick_cache {
             if let Some(id) = ent.id {
-                ent.observe_level(Self::clocking_level(&self.signal_table[id]));
+                let cur = Self::clocking_level(&self.signal_table[id]);
+                if cur == ent.prev {
+                    continue;
+                }
+                let sampled = early && ent.pending.contains(ent.edge);
+                ent.observe_level(cur);
+                if early && !sampled && ent.pending.contains(ent.edge) {
+                    due.push(ent.cb.clone());
+                }
             }
+        }
+        for cb in due {
+            self.sample_clocking_inputs(&cb, ClockingSample::Skewed);
         }
     }
 
@@ -748,6 +783,7 @@ impl Simulator {
                 })
                 .collect();
         }
+        let early = early_clockvars();
         let mut cache = std::mem::take(&mut self.clocking_tick_cache);
         for ent in cache.iter_mut() {
             let cur = match ent.id {
@@ -757,6 +793,7 @@ impl Simulator {
                     .map(|v| Self::clocking_level(&v))
                     .unwrap_or(2),
             };
+            let sampled = early && ent.pending.contains(ent.edge);
             ent.observe_level(cur);
             let edges = std::mem::take(&mut ent.pending);
             if !self.clocking_edge_out_pending.is_empty() && edges.changed {
@@ -768,11 +805,6 @@ impl Simulator {
                 continue;
             }
             let cb = ent.cb.clone();
-            let sigs: Vec<(String, bool)> = self
-                .clocking_meta
-                .get(&cb)
-                .map(|(_, s)| s.clone())
-                .unwrap_or_default();
             // §14.16.1: record the edge time — a drive executed AT this time
             // matures at edge + output skew instead of waiting a full cycle.
             self.clocking_last_edge.insert(cb.clone(), self.time);
@@ -870,110 +902,21 @@ impl Simulator {
                     self.assign_value(&lval, &val);
                 }
             }
-            // Refresh the input samples. IEEE 1800-2023 §14.4 input skew:
-            // - `#1step` (also the §14.3 default): the Preponed value, before
-            //   this edge's updates;
-            // - `#0`: the Observed-region value, after this edge's NBAs;
-            // - `#N`: the value N time units before the edge (`ClockingHist`).
-            // A per-signal skew overrides the block default. The `##N` /
-            // default-clocking aliases share the named block's skews.
-            let skey: String = if cb.starts_with("__xz_default_clocking") {
-                self.default_clocking_cb
-                    .clone()
-                    .unwrap_or_else(|| cb.clone())
+            // A clock resolved by name, or a first edge during startup,
+            // can reach Observed without going through the edge dispatcher.
+            let remaining = if sampled {
+                ClockingSample::Observed
             } else {
-                cb.clone()
+                ClockingSample::All
             };
-            let skey = skey.as_str();
-            let in_dskew = self
-                .clocking_in_skew
-                .get(skey)
-                .copied()
-                .unwrap_or(CB_SKEW_1STEP);
-            let vis_list: Vec<String> = self.clocking_vis.get(skey).cloned().unwrap_or_default();
-            let mut snap = HashMap::default();
-            for (i, (sig, is_input)) in sigs.iter().enumerate() {
-                if *is_input {
-                    let vis = vis_list.get(i).unwrap_or(sig);
-                    let skew = self
-                        .clocking_sig_in_skew
-                        .get(skey)
-                        .and_then(|m| m.get(vis))
-                        .copied()
-                        .unwrap_or(in_dskew);
-                    // §14.3: an unpacked-array clockvar samples each element,
-                    // published as `vis[i]` for `cb.sig[i]` reads.
-                    if let Some(elems) = self.clocking_array_elems(sig) {
-                        let leaf = vis.rsplit('.').next().unwrap_or(vis);
-                        if !self.clocking_array_leaves.contains(leaf) {
-                            self.clocking_array_leaves.insert(leaf.to_string());
-                        }
-                        for (idx, e) in elems {
-                            let v = if skew == CB_SKEW_1STEP {
-                                self.clocking_preponed.get(&e).cloned()
-                            } else if skew == 0 {
-                                None
-                            } else {
-                                self.clocking_hist_value(&e, self.time.saturating_sub(skew))
-                            }
-                            .or_else(|| self.get_signal_value_by_name(&e));
-                            if let Some(v) = v {
-                                snap.insert(format!("{}[{}]", vis, idx), v);
-                            }
-                        }
-                        continue;
-                    }
-                    let v = if skew == CB_SKEW_1STEP {
-                        self.clocking_preponed
-                            .get(sig)
-                            .cloned()
-                            .or_else(|| self.get_signal_value_by_name(sig))
-                    } else if skew == 0 {
-                        self.get_signal_value_by_name(sig)
-                    } else {
-                        self.clocking_hist_value(sig, self.time.saturating_sub(skew))
-                            .or_else(|| self.get_signal_value_by_name(sig))
-                    };
-                    // §14.5: a clockvar bound to a select samples that select
-                    // of the base net's sample (#823).
-                    let bound_sel = self
-                        .clocking_sig_bound_sel
-                        .get(skey)
-                        .and_then(|m| m.get(vis))
-                        .cloned();
-                    let v = match (v, bound_sel) {
-                        (Some(v), Some(sel)) => Some(self.apply_bound_select(&sel, v)),
-                        (v, _) => v,
-                    };
-                    if let Some(v) = v {
-                        snap.insert(vis.clone(), v);
-                    }
-                }
-            }
-            // §14.5: an expression-bound input samples the expression over
-            // its operands' samples, taken above under their hidden names.
-            if !self.clocking_sig_bound_expr.is_empty()
-                && let Some(exprs) = self.clocking_sig_bound_expr.remove(skey)
-            {
-                for (vis, (e, ops)) in &exprs {
-                    let mut x = e.clone();
-                    let mut slots = Vec::new();
-                    self.clocking_expr_over_samples(&mut x, ops, &snap, &mut slots);
-                    let v = self.eval_expr(&x);
-                    for idx in slots {
-                        self.intra_saved.remove(&idx);
-                    }
-                    for (_, hidden) in ops {
-                        snap.remove(hidden);
-                    }
-                    snap.insert(vis.clone(), v);
-                }
-                self.clocking_sig_bound_expr.insert(skey.to_string(), exprs);
-            }
+            self.sample_clocking_inputs(&cb, remaining);
             // §14.13: publish each fresh sample to its hidden mirror signal so
             // `@(cb.sig)` fires at THIS edge, and only on an actual change.
-            let mirror: Vec<(String, Value)> = snap
-                .iter()
+            let mirror: Vec<(String, Value)> = self
+                .clocking_snapshots
+                .get(&cb)
+                .into_iter()
+                .flatten()
                 .map(|(vis, v)| (vis.clone(), v.clone()))
                 .collect();
             for (vis, v) in mirror {
@@ -989,9 +932,144 @@ impl Simulator {
                     }
                 }
             }
-            self.clocking_snapshots.insert(cb.clone(), snap);
         }
         self.clocking_tick_cache = cache;
+    }
+
+    fn sample_clocking_inputs(&mut self, cb: &str, phase: ClockingSample) {
+        // Refresh the input samples. IEEE 1800-2023 §14.4 input skew:
+        // - `#1step` (also the §14.3 default): the Preponed value, before
+        //   this edge's updates;
+        // - `#0`: the Observed-region value, after this edge's NBAs;
+        // - `#N`: the value N time units before the edge (`ClockingHist`).
+        // A per-signal skew overrides the block default. The `##N` /
+        // default-clocking aliases share the named block's skews.
+        let skey: String = if cb.starts_with("__xz_default_clocking") {
+            self.default_clocking_cb
+                .clone()
+                .unwrap_or_else(|| cb.to_owned())
+        } else {
+            cb.to_owned()
+        };
+        let skey = skey.as_str();
+        let in_dskew = self
+            .clocking_in_skew
+            .get(skey)
+            .copied()
+            .unwrap_or(CB_SKEW_1STEP);
+        // Most blocks use just one skew. Skip the other pass without
+        // copying the signal list or displacing the current snapshot.
+        if !phase.includes(in_dskew)
+            && !self
+                .clocking_sig_in_skew
+                .get(skey)
+                .is_some_and(|overrides| overrides.values().any(|&s| phase.includes(s)))
+        {
+            return;
+        }
+        let Some((_, sigs)) = self.clocking_meta.get(cb) else {
+            return;
+        };
+        let sigs = sigs.clone();
+        let vis_list: Vec<String> = self.clocking_vis.get(skey).cloned().unwrap_or_default();
+        // Between phases the other inputs keep their last published
+        // value. Reuse the table, including any unpacked element keys.
+        let mut snap = self
+            .clocking_snapshots
+            .get_mut(cb)
+            .map(std::mem::take)
+            .unwrap_or_default();
+        for (i, (sig, is_input)) in sigs.iter().enumerate() {
+            if *is_input {
+                let vis = vis_list.get(i).unwrap_or(sig);
+                let skew = self
+                    .clocking_sig_in_skew
+                    .get(skey)
+                    .and_then(|m| m.get(vis))
+                    .copied()
+                    .unwrap_or(in_dskew);
+                if !phase.includes(skew) {
+                    continue;
+                }
+                // §14.3: an unpacked-array clockvar samples each element,
+                // published as `vis[i]` for `cb.sig[i]` reads.
+                if let Some(elems) = self.clocking_array_elems(sig) {
+                    let leaf = vis.rsplit('.').next().unwrap_or(vis);
+                    if !self.clocking_array_leaves.contains(leaf) {
+                        self.clocking_array_leaves.insert(leaf.to_string());
+                    }
+                    for (idx, e) in elems {
+                        let v = if skew == CB_SKEW_1STEP {
+                            self.clocking_preponed.get(&e).cloned()
+                        } else if skew == 0 {
+                            None
+                        } else {
+                            self.clocking_hist_value(&e, self.time.saturating_sub(skew))
+                        }
+                        .or_else(|| self.get_signal_value_by_name(&e));
+                        if let Some(v) = v {
+                            snap.insert(format!("{}[{}]", vis, idx), v);
+                        }
+                    }
+                    continue;
+                }
+                let v = if skew == CB_SKEW_1STEP {
+                    self.clocking_preponed
+                        .get(sig)
+                        .cloned()
+                        .or_else(|| self.get_signal_value_by_name(sig))
+                } else if skew == 0 {
+                    self.get_signal_value_by_name(sig)
+                } else {
+                    self.clocking_hist_value(sig, self.time.saturating_sub(skew))
+                        .or_else(|| self.get_signal_value_by_name(sig))
+                };
+                // §14.5: a clockvar bound to a select samples that select
+                // of the base net's sample (#823).
+                let bound_sel = self
+                    .clocking_sig_bound_sel
+                    .get(skey)
+                    .and_then(|m| m.get(vis))
+                    .cloned();
+                let v = match (v, bound_sel) {
+                    (Some(v), Some(sel)) => Some(self.apply_bound_select(&sel, v)),
+                    (v, _) => v,
+                };
+                if let Some(v) = v {
+                    snap.insert(vis.clone(), v);
+                }
+            }
+        }
+        // §14.5: an expression-bound input samples the expression over
+        // its operands' samples, taken above under their hidden names.
+        if !self.clocking_sig_bound_expr.is_empty()
+            && let Some(exprs) = self.clocking_sig_bound_expr.remove(skey)
+        {
+            for (vis, (e, ops)) in &exprs {
+                let skew = self
+                    .clocking_sig_in_skew
+                    .get(skey)
+                    .and_then(|m| m.get(vis))
+                    .copied()
+                    .unwrap_or(in_dskew);
+                if !phase.includes(skew) {
+                    continue;
+                }
+                let mut x = e.clone();
+                let mut slots = Vec::new();
+                self.clocking_expr_over_samples(&mut x, ops, &snap, &mut slots);
+                let v = self.eval_expr(&x);
+                for idx in slots {
+                    self.intra_saved.remove(&idx);
+                }
+                for (_, hidden) in ops {
+                    snap.remove(hidden);
+                }
+                snap.insert(vis.clone(), v);
+            }
+            self.clocking_sig_bound_expr.insert(skey.to_string(), exprs);
+        }
+        self.clocking_snapshots.insert(cb.to_owned(), snap);
     }
 
     /// §9.4.2.3/§14.13: judge the `iff` guards of the clocking-event waiters

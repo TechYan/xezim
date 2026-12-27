@@ -370,6 +370,10 @@ pub static ENV_VARS: &[(&str, &str)] = &[
         "XEZIM_EAGER_PROC_SETTLE",
         "Scheduling: settle combinationals eagerly inside processes (0/1)",
     ),
+    (
+        "XEZIM_EARLY_CLOCKVARS",
+        "Same as --early-clockvars: publish nonzero-skew clocking inputs before raw clock edge readers (§4.7, §14.13, 1 enables)",
+    ),
     ("XEZIM_EC_DBG", "Debug: trace event-control compilation"),
     (
         "XEZIM_EDGE_BLOCK_STATS",

@@ -268,6 +268,10 @@ fn print_usage() {
     eprintln!("                   changes two or more logic levels later in the same time");
     eprintln!("                   step, so the second run reads the new value (§4.7, §9.2.2).");
     eprintln!("                   Also enabled by XEZIM_ALWAYS_RERUN_LATE_INPUTS=1.");
+    eprintln!("  --early-clockvars  Publish nonzero-skew clocking inputs before raw clock");
+    eprintln!("                   edge readers. By default those readers see the previous");
+    eprintln!("                   sample. Explicit #0 inputs still wait for Observed.");
+    eprintln!("                   Also enabled by XEZIM_EARLY_CLOCKVARS=1.");
     eprintln!("  --late-zero-delays  Update the target of a continuous assignment with an");
     eprintln!("                   explicit zero delay (`assign #0 y = x;`) after the other");
     eprintln!("                   active events of the time step and before `#0` waits and");
@@ -3619,6 +3623,9 @@ fn run_main() -> i32 {
             // §4.7, §9.2.2: rerun a self-latching always block for a late input.
             "--always-rerun-late-inputs" => {
                 xezim::compiler::simulator::set_always_rerun_late_inputs(true);
+            }
+            "--early-clockvars" => {
+                xezim::compiler::simulator::set_early_clockvars(true);
             }
             // §4.7, §10.3.3: explicit zero delays update late in the Active region.
             "--late-zero-delays" => {
