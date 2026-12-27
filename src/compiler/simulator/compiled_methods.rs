@@ -6840,7 +6840,13 @@ impl Simulator {
                 let base = c.split('#').next().unwrap_or(&c).trim();
                 let owners = self.prop_owners(base);
                 let (_, cd) = owners.get(*seg)?;
-                at = At::Type(cd.property_types.get(*seg)?.clone());
+                // §7.2, §8.25: walk a class-local structure declaration
+                // before the design's unqualified typedef of the same name.
+                let dt = match self.class_prop_elem_type(cd, seg) {
+                    Some(dt @ DataType::Struct(_)) => dt,
+                    _ => cd.property_types.get(*seg)?,
+                };
+                at = At::Type(dt.clone());
             }
         }
         match at {

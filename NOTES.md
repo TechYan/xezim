@@ -18,6 +18,10 @@ and unpacked array bounds. Regenerate cached designs and checkpoints.
   of a packed field when allocating elements and assigning members. Loading
   a cached or separately compiled design preserves the width and the initial
   four-state value (§6.8, §7.2.1, §7.5.1, §8.25).
+- A field selected through a dynamic or associative array element keeps
+  its class-local declaration when a different specialization uses the
+  same typedef name. Readback and subfield selection use the same layout
+  as the write (§7.2.1, §7.5, §7.8, §8.25).
 - Coverage controls and queries select a module, instance or hierarchy by
   coverage type. Native JSON databases carry counts for `$coverage_merge`
   and covergroup samples for `$load_coverage_db` (§19.9, §40.3.2). UCIS XML

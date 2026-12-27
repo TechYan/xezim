@@ -1602,7 +1602,16 @@ impl Simulator {
             return None;
         }
         let dt = self.lvalue_static_type(base)?;
-        match self.resolve_dt_ref(&dt) {
+        self.packed_field_layout(&dt)
+    }
+
+    /// §7.2.1, §8.25: an indexed element's packed field may refer to
+    /// a specialization whose layout differs from the default class.
+    fn packed_field_layout(&self, dt: &DataType) -> Option<crate::ast::types::StructUnionType> {
+        if let Some(DataType::Struct(su)) = self.design_specialized_decl_type(dt) {
+            return (su.packed && !Self::spreads_member_wise(&su)).then_some(su);
+        }
+        match self.resolve_dt_ref(dt) {
             DataType::Struct(su) if su.packed && !Self::spreads_member_wise(su) => Some(su.clone()),
             _ => None,
         }
@@ -1633,12 +1642,7 @@ impl Simulator {
         if self.member_dims(dt, dims).len() != rank {
             return None;
         }
-        match self.resolve_dt_ref(dt) {
-            DataType::Struct(elem) if elem.packed && !Self::spreads_member_wise(elem) => {
-                Some(elem.clone())
-            }
-            _ => None,
-        }
+        self.packed_field_layout(dt)
     }
 
     /// The PACKED-struct element type of an array-typed expression —
@@ -8197,7 +8201,7 @@ impl Simulator {
             for _ in 0..64 {
                 let cn = cur?;
                 let cd = self.module.classes.get(cn)?;
-                if let Some(dt) = cd.property_types.get(prop) {
+                if let Some(dt) = self.class_prop_elem_type(cd, prop) {
                     found = Some(dt);
                     break;
                 }
@@ -8211,7 +8215,7 @@ impl Simulator {
             for _ in 0..64 {
                 let cn = cur?;
                 let cd = self.module.classes.get(cn)?;
-                if let Some(dt) = cd.property_types.get(prop) {
+                if let Some(dt) = self.class_prop_elem_type(cd, prop) {
                     found = Some(dt);
                     break;
                 }
@@ -8268,6 +8272,10 @@ impl Simulator {
         let Some(dt) = self.coll_elem_leaf_decl(leaf) else {
             return val;
         };
+        // §7.5, §8.25: assign to the same class specialization used
+        // when allocating the element, even with a colliding typedef.
+        let specialized = self.design_specialized_decl_type(dt);
+        let dt = specialized.as_ref().unwrap_or(dt);
         let resolved = self.resolve_dt_ref(dt);
         let is_integral = matches!(
             resolved,
