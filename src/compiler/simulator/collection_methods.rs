@@ -5611,6 +5611,20 @@ impl Simulator {
         self.cleanup_dyn_storage(tmp);
     }
 
+    /// §7.2.2, §8.4, §13.5.2: a staged member of an output structure
+    /// can lack its own type entry. Recover the element from the actual's
+    /// declaration, including a queue inside an object's property.
+    fn writeback_elem_struct(
+        &self,
+        param: &str,
+        caller: &str,
+    ) -> Option<crate::ast::types::StructUnionType> {
+        match self.p_elem_type_ref(param) {
+            Some(dt) => self.unpacked_struct_of(dt),
+            None => self.queue_elem_struct(caller),
+        }
+    }
+
     /// Copy a queue param's contents back to the caller's queue on return
     /// (ref/output/inout). The caller's queue may have grown or shrunk, so its
     /// stale element signals are cleared first.
@@ -5640,10 +5654,7 @@ impl Simulator {
                 return;
             }
             let c_desc = self.is_descending_array(caller);
-            let elem_su = self
-                .p_elem_type(param)
-                .or_else(|| self.p_elem_type(caller))
-                .and_then(|dt| self.unpacked_struct_of(&dt));
+            let elem_su = self.writeback_elem_struct(param, caller);
             for j in 0..size {
                 let cidx = if c_desc { chi - j as i64 } else { clo + j as i64 };
                 if let Some(su) = &elem_su {
@@ -5671,10 +5682,7 @@ impl Simulator {
         // leaves, not one value — copying `q[j]` alone moved nothing, so a
         // `ref pkt_t q[$]` came back with the right SIZE and every member
         // zero. Copy those elements member-wise.
-        let elem_su = self
-            .p_elem_type(param)
-            .or_else(|| self.p_elem_type(caller))
-            .and_then(|dt| self.unpacked_struct_of(&dt));
+        let elem_su = self.writeback_elem_struct(param, caller);
         if let Some(su) = elem_su {
             for j in 0..size {
                 let (d, s) = (format!("{}[{}]", caller, j), format!("{}[{}]", param, j));

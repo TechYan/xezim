@@ -42,6 +42,8 @@ and unpacked array bounds. Regenerate cached designs and checkpoints.
   all its elements after repeated calls (§6.18, §13.5.1).
 - Queue methods on a structure property of an object preserve unpacked
   elements, including their nested fields (§7.2.2, §7.10.2, §8.4).
+- An `output` or `inout` structure copied back to an object property
+  retains the fields of its queue elements (§7.2.2, §8.4, §13.5.2).
 - Passing a structure returned by a function to `push_back`, `push_front`
   or `insert` preserves its queues, dynamic arrays and associative arrays
   (§7.2.2, §7.10.2, §13.4.1).
