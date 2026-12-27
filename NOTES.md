@@ -14,6 +14,10 @@ For this branch, check out the matching `compat/sv-uvm-20261226` branch of
 changes cover multi-event clocking blocks, instance-specific type parameters
 and unpacked array bounds. Regenerate cached designs and checkpoints.
 
+- Nets declared with a parameterized class typedef now use the same
+  specialization for the full width, packed field offsets and fixed
+  array dimensions. A port declared via `type(net)` sees the same
+  layout as the original wire (§6.6, §6.23, §7.2.1, §7.4.2, §8.25).
 - Returning a field of a packed structure no longer treats the structure's
   low bits as a class handle when a property of the same name is an array.
   A selector such as `items[i++].flag` evaluates its index once
