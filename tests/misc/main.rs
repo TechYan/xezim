@@ -113,7 +113,6 @@ mod library_flags;
 mod local_name_geometry_leak_916;
 mod local_shadow_select;
 mod log_redirect;
-mod progress_after_display;
 mod lrm_audit2_runner;
 mod lrm_audit3_runner;
 mod lrm_audit_runner;
@@ -467,3 +466,5 @@ mod implicit_edge_driver;
 mod scalar_after_vector;
 
 mod implicit_scalar_actual;
+
+mod progress_after_display;

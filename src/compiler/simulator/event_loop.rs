@@ -3329,6 +3329,10 @@ impl Simulator {
                 }
             }
             if progress_interval > 0 && sim_start.elapsed() >= next_progress {
+                // §21.2.1: finish queued $display lines before stderr writes
+                // progress in several pieces. With --log or 2>&1 the writer
+                // thread could otherwise insert a line inside the diagnostic.
+                self.flush_stdout();
                 eprintln!(
                     "[PROGRESS] wall={:.1}s sim_time={} iters={} delta_cycles={} edges_fired={} nba_q={} waiters={}",
                     sim_start.elapsed().as_secs_f64(),

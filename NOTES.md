@@ -14,6 +14,8 @@ For this branch, check out the matching `compat/sv-uvm-20261226` branch of
 changes cover multi-event clocking blocks, instance-specific type parameters
 and unpacked array bounds. Regenerate cached designs and checkpoints.
 
+- With `XEZIM_PROGRESS` enabled, periodic diagnostics wait for earlier
+  `$display` lines to reach the combined log (§21.2.1).
 - Nets inside conditional and loop generate blocks retain their field
   offsets, packed ranges and fixed array bounds in the matching frontend.
   Hierarchical selections use the layout of each generated instance.
