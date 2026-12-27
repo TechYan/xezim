@@ -340,3 +340,55 @@ endmodule
         ]
     );
 }
+
+/// §6.18, §13.5.1, §26.3: the package on a formal determines whether it
+/// names an array or a single struct. Neither a same-named local array
+/// nor the calling class's queue changes the declared type.
+#[test]
+fn qualified_formals_keep_their_own_unpacked_dimensions() {
+    let src = r#"
+package exhibit;
+  typedef struct { int value; } piece_t;
+  typedef piece_t sign_t;
+  function automatic int read_value(sign_t piece);
+    return piece.value;
+  endfunction
+endpackage
+package gallery;
+  typedef exhibit::piece_t sign_t[];
+endpackage
+module top;
+  typedef exhibit::piece_t sign_t[];
+  function automatic int first(gallery::sign_t line);
+    return line[0].value;
+  endfunction
+  function automatic int scalar(exhibit::sign_t piece);
+    return piece.value;
+  endfunction
+  class visitor;
+    typedef int sign_t[$];
+    function automatic int read(exhibit::piece_t p);
+      return exhibit::read_value(p);
+    endfunction
+  endclass
+  initial begin
+    exhibit::sign_t one;
+    sign_t many;
+    visitor v;
+    v = new;
+    one.value = 14;
+    many = new[1];
+    many[0].value = 25;
+    $display("signs %0d %0d %0d %0d", first(many), scalar(one),
+             exhibit::read_value(one), v.read(one));
+  end
+endmodule
+"#;
+    let result = xezim::simulate(src, 100).unwrap();
+    let lines: Vec<_> = result
+        .output
+        .iter()
+        .map(|line| line.message.trim())
+        .collect();
+    assert_eq!(lines, ["signs 25 14 14 14"]);
+}
