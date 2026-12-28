@@ -130,6 +130,7 @@ mod generate_block_procedures_1651;
 mod pure_inline_loop_body;
 mod randcase_blocking_branch;
 mod ranged_port_connections_and_nba_freeze;
+mod return_from_nested_loop;
 mod sampled_value_inferred_clock;
 mod sampled_value_per_instance;
 mod select_event_terms;
