@@ -11,6 +11,8 @@ in [docs/user-guide.md](docs/user-guide.md); building and contributing are in
 - `foreach` checks use the nearest declaration for array dimensions and
   read-only indices. Inner blocks can reuse index names. Jump checks cover
   nested classes and distinguish sequence exits from loop control.
+- A return from a nested loop now exits the subroutine before evaluating
+  any enclosing loop condition or step (§12.8).
 
 - A `foreach` index may share a name with a qualified array member.
   Duplicate indices and collisions with an unqualified array are rejected.
