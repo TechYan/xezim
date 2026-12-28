@@ -3607,8 +3607,6 @@ impl<'a> BytecodeCompiler<'a> {
         let mut string_formals: Vec<String> = Vec::new();
         let mut real_formals: Vec<String> = Vec::new();
         for (i, (p, a)) in ports.iter().zip(args).enumerate() {
-            // §13.5.2: a formal that omits its type inherits the previous
-            // formal's (the parser leaves it `Implicit`).
             let eff_dt = Self::port_effective_type(&ports, i);
             // §6.16 string formal: no declared width, so no Resize — a
             // resize would truncate the front of the text.
